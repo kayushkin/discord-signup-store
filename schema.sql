@@ -384,6 +384,38 @@ CREATE TABLE IF NOT EXISTS event_message_images (
     UNIQUE (event_message_id, position)
 );
 
+-- event_polls: a poll an organizer sent from the event page; the message it
+-- went out as is its event_messages row, whose body is the question. Its
+-- answers are event_poll_answers, in order; Discord numbers them from 1 the
+-- same way. event_poll_copies is each copy in Discord — the forum post, or
+-- one DM per person (discord_user_id) — which the page reads for the votes.
+CREATE TABLE IF NOT EXISTS event_polls (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_message_id  INTEGER NOT NULL UNIQUE REFERENCES event_messages(id) ON DELETE CASCADE,
+    question          TEXT NOT NULL,
+    duration_hours    INTEGER NOT NULL,
+    allow_multiselect INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS event_poll_answers (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    poll_id  INTEGER NOT NULL REFERENCES event_polls(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    text     TEXT NOT NULL,
+    UNIQUE (poll_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS event_poll_copies (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    poll_id         INTEGER NOT NULL REFERENCES event_polls(id) ON DELETE CASCADE,
+    channel_id      TEXT NOT NULL,
+    message_id      TEXT NOT NULL UNIQUE,
+    discord_user_id TEXT NOT NULL DEFAULT '',
+    sent_at         INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_event_poll_copies_poll ON event_poll_copies(poll_id);
+
 -- event_dms: every DM this service sent a person about an event — an
 -- organizer's message, an invite, being put on a list or given a place — so a
 -- reply in that DM can be traced to its event. summary is a short line saying

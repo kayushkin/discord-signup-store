@@ -263,6 +263,19 @@ func messageImagesLogLine(images []EventMessageImage) string {
 		": " + strings.Join(names, ", ") + `</div>`
 }
 
+// pollAnswersLogLine lists a poll's answers under its question in the log;
+// nothing for a message that was not a poll.
+func pollAnswersLogLine(p *EventPoll) string {
+	if p == nil {
+		return ""
+	}
+	answers := make([]string, len(p.Answers))
+	for i, a := range p.Answers {
+		answers[i] = template.HTMLEscapeString(a)
+	}
+	return `<div class="muted small">📊 ` + strings.Join(answers, " · ") + `</div>`
+}
+
 func buildEventLog(signups []SignupUpdate, edits []EventUpdate, invites []EventInvite, regulars []EventRegular, messages []EventMessage, potluck potluckLog, organizers []EventOrganiser, names eventLogNames) []eventLogEntry {
 	out := make([]eventLogEntry, 0, len(signups)+len(edits)+len(invites)+len(regulars)+len(messages)+len(potluck.rows))
 	out = append(out, potluckLogEntries(potluck, names)...)
@@ -274,10 +287,14 @@ func buildEventLog(signups []SignupUpdate, edits []EventUpdate, invites []EventI
 		if m.Via == MessageViaDM {
 			how = fmt.Sprintf("by DM, reaching %d of %d", m.Delivered, m.Recipients)
 		}
-		what := template.HTML(`<details class="log-more"><summary>messaged everyone ` +
+		verb := "messaged everyone "
+		if m.Poll != nil {
+			verb = "sent a poll to everyone "
+		}
+		what := template.HTML(`<details class="log-more"><summary>` + verb +
 			template.HTMLEscapeString(audienceWords(m.Audience)) + " " + template.HTMLEscapeString(how) +
 			`</summary><div class="muted prose">` + template.HTMLEscapeString(m.Body) + `</div>` +
-			messageImagesLogLine(m.Images) + `</details>`)
+			messageImagesLogLine(m.Images) + pollAnswersLogLine(m.Poll) + `</details>`)
 		if m.Status == messageFailed {
 			what += template.HTML(` <span class="bad">— not sent: ` + template.HTMLEscapeString(m.Detail) + `</span>`)
 		}

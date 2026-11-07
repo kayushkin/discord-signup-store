@@ -75,7 +75,7 @@ type pageData struct {
 	HoldOutcomeWords map[string]string
 	// RegularIDs are a repeating event's regulars, and RegularsAway those of
 	// them not going on the current date.
-	RegularIDs   map[string]bool
+	RegularIDs map[string]bool
 	// OrganiserIDs are the people made organizers of the event, and the
 	// host, for the badge; the server's own editors carry none.
 	OrganiserIDs map[string]bool
@@ -87,9 +87,14 @@ type pageData struct {
 	// MessageImagesMaximumCount, MessageImagesMaximumBytes and
 	// MessageImagesMaximumMegabytes bound the images on one message.
 	MessageImagesMaximumCount, MessageImagesMaximumBytes, MessageImagesMaximumMegabytes int
-	MessagesNextAt                                                     int64
+	MessagesNextAt                                                                      int64
 	// Replies are what people wrote back to the event's DMs, newest first.
 	Replies []DMReply
+	// Polls are the polls sent from the page, newest first, and the rest
+	// Discord's limits on one.
+	Polls                                                                  []EventMessage
+	PollQuestionMaximumCharacters, PollAnswerMaximumCharacters             int
+	PollAnswersMaximum, PollDurationMaximumHours, PollDurationDefaultHours int
 	// RosterWatch is the viewer's own roster notices on this event; nil
 	// when they have not turned them on.
 	RosterWatch *RosterWatcher

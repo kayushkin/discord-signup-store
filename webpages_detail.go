@@ -274,6 +274,13 @@ func (s *Server) renderEventPage(w http.ResponseWriter, session *WebSession, ev 
 	data.MessageLimit, data.MessageWindowMinutes, data.MessageBodyLimit = messageLimit, int(messageWindow/time.Minute), messageBodyLimit
 	data.MessageImagesMaximumCount, data.MessageImagesMaximumBytes = messageImagesMaximumCount, messageImagesMaximumBytes
 	data.MessageImagesMaximumMegabytes = messageImagesMaximumBytes >> 20
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Poll != nil && messages[i].Status != messageFailed {
+			data.Polls = append(data.Polls, messages[i])
+		}
+	}
+	data.PollQuestionMaximumCharacters, data.PollAnswerMaximumCharacters = pollQuestionMaximumCharacters, pollAnswerMaximumCharacters
+	data.PollAnswersMaximum, data.PollDurationMaximumHours, data.PollDurationDefaultHours = pollAnswersMaximum, pollDurationMaximumHours, pollDurationDefaultHours
 	data.AvatarUserIDs = avatars
 	if data.EventPicture, err = s.eventPicturePanelOf(ev); err != nil {
 		log.Printf("[discord-signup] event picture %d: %v", ev.ID, err)

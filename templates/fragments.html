@@ -1,0 +1,36 @@
+{{/* Pieces of the event page the page fetches when they are opened. */}}
+{{define "polltally"}}
+<div class="poll-tally">
+  <div class="poll-question">📊 {{.Question}}</div>
+  <ol class="poll-answers">
+    {{$total := .Total}}
+    {{range .Answers}}
+    <li><span class="poll-answer-text">{{.Text}}</span><span class="poll-votes">{{.Votes}}</span>
+      <span class="poll-bar" style="--share:{{.Percent $total}}%"></span></li>
+    {{end}}
+  </ol>
+  <div class="hint">{{.Total}} vote{{if ne .Total 1}}s{{end}}{{if .Multiselect}} · more than one answer allowed{{end}}
+    · {{if .Finalized}}closed{{else if .ExpiresAt}}open until {{shortTime .ExpiresAt}}{{end}}
+    {{if gt .Copies 1}} · added up from {{.Copies}} DMs{{end}}{{if .Unread}} · <span class="bad">{{.Unread}} could not be read</span>{{end}}</div>
+</div>
+{{end}}
+
+{{define "forumchat"}}
+<div class="forum-chat">
+  {{if .More}}<p class="hint">The latest {{len .Entries}} messages. <a href="{{.DiscordURL}}" target="_blank" rel="noopener">Older ones are in Discord ↗</a></p>{{end}}
+  {{if not .Entries}}<p class="empty">Nobody has written in the thread yet.</p>{{end}}
+  <ol class="chat">
+    {{range .Entries}}
+    <li class="chat-line{{if .Bot}} is-bot{{end}}">
+      <div class="chat-head"><span class="who">{{.Author}}</span>{{if .At}} <span class="when">{{shortTime .At}}</span>{{end}}</div>
+      {{if .PollDone}}<div class="muted">📊 {{.PollDone}}</div>{{end}}
+      {{if .Body}}<div class="chat-body prose">{{.Body}}</div>{{end}}
+      {{if .Images}}<div class="reply-files">{{range .Images}}<a class="reply-image" href="{{.URL}}" target="_blank" rel="noopener"><img src="{{.URL}}" alt="{{.Name}}" title="{{.Name}}" loading="lazy"></a>{{end}}</div>{{end}}
+      {{range .Files}}<div><a href="{{.URL}}" target="_blank" rel="noopener">📎 {{.Name}}</a></div>{{end}}
+      {{with .Poll}}{{template "polltally" .}}{{end}}
+    </li>
+    {{end}}
+  </ol>
+  <p class="hint"><a href="{{.DiscordURL}}" target="_blank" rel="noopener">Open the thread in Discord ↗</a></p>
+</div>
+{{end}}

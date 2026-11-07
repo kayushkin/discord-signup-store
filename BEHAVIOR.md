@@ -79,7 +79,13 @@ send a message to everyone going — and the waitlist and Maybe if they tick
 them — as a post in the event's forum thread that mentions each of them, which
 pings them, or as a DM to each. A message may carry up to four images
 (JPEG, PNG, GIF or WebP, 8 MB in all), shown in Discord under its text, and
-may be only images. DMs are limited to two per event in any ten
+may be only images. A **poll** goes the same way, to the same lists: a
+Discord poll of 2 to 10 answers, open from an hour to 32 days, in the forum
+thread for everyone to vote in or by DM, where each person votes in their own
+copy and the page adds the copies up. A poll by DM counts against the same
+limit. The event page also shows the forum thread, folded until opened, and
+read from Discord when it is: the latest 50 messages with their images, and
+every poll in it with its votes. DMs are limited to two per event in any ten
 minutes, whoever sends them, so the page cannot be used to fill people's DMs;
 a forum post is not limited.
 

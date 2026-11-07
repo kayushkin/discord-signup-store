@@ -34,6 +34,7 @@ const (
 	DMKindPlaced   = "placed"   // an organizer put them on a list
 	DMKindPromoted = "promoted" // they were given a place
 	DMKindPotluck  = "potluck"  // asked what they are bringing
+	DMKindPoll     = "poll"     // an organizer's poll
 )
 
 // How a reply was put with its event.
@@ -168,23 +169,25 @@ func (s *Store) DMReplies(eventID int64) ([]DMReply, error) {
 // sendEventDM sends a DM about an event and records it, so a reply can be
 // traced back. The footer tells them replies reach the organizers.
 func (s *Server) sendEventDM(ev *Event, userID string, payload map[string]any, kind, summary string) error {
-	return s.sendEventDMWithFiles(ev, userID, payload, nil, kind, summary)
+	_, _, err := s.sendEventDMWithFiles(ev, userID, payload, nil, kind, summary)
+	return err
 }
 
 // sendEventDMWithFiles is sendEventDM with files attached, such as the
 // images on an organizer's message.
-func (s *Server) sendEventDMWithFiles(ev *Event, userID string, payload map[string]any, files []MessageFile, kind, summary string) error {
+// It answers where the DM went and its id.
+func (s *Server) sendEventDMWithFiles(ev *Event, userID string, payload map[string]any, files []MessageFile, kind, summary string) (channelID, messageID string, err error) {
 	if content, ok := payload["content"].(string); ok {
 		payload["content"] = content + dmFooter
 	}
-	channelID, messageID, err := s.discord.SendDirectMessageRecorded(userID, payload, files)
+	channelID, messageID, err = s.discord.SendDirectMessageRecorded(userID, payload, files)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if err := s.store.RecordEventDM(messageID, channelID, ev.ID, userID, kind, summary); err != nil {
 		log.Printf("[discord-signup] record dm %s to %s about %d: %v", messageID, userID, ev.ID, err)
 	}
-	return nil
+	return channelID, messageID, nil
 }
 
 // summarize shortens a message body to one line for beside a reply.

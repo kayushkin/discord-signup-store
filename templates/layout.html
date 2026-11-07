@@ -523,6 +523,27 @@ table.log td{vertical-align:top}
 .reply-files{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
 .reply-image img{display:block;max-width:160px;max-height:160px;border:1.5px solid var(--ink);border-radius:6px;object-fit:cover}
 .reply-file{font-size:13px}
+.msg-mode{margin-bottom:10px}
+.msg-mode button.is-on{background:var(--ink);color:#fffaf0}
+.message-form input[name=question]{width:100%}
+.poll-answer-boxes{display:flex;flex-direction:column;gap:6px;margin:8px 0 6px}
+.poll-settings{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;margin:8px 0 4px;font-size:13px}
+.poll-settings label{display:inline-flex;align-items:center;gap:6px;margin:0;text-transform:none;letter-spacing:normal;font-weight:500}
+.poll-hours{width:72px}
+.polls{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.polls summary{cursor:pointer}
+.poll-tally{margin:8px 0}
+.poll-question{font-weight:700;margin-bottom:6px}
+.poll-answers{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:4px}
+.poll-answers li{position:relative;display:flex;justify-content:space-between;gap:8px;padding:4px 8px;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+.poll-answers .poll-bar{position:absolute;inset:0 auto 0 0;width:var(--share);background:rgba(60,110,200,.18);z-index:0}
+.poll-answer-text,.poll-votes{position:relative;z-index:1}
+.poll-votes{font-weight:700}
+.forum-chat .chat{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;max-height:520px;overflow-y:auto}
+.chat-line .chat-head{display:flex;gap:8px;align-items:baseline;font-size:13px}
+.chat-line .who{font-weight:700}
+.chat-line.is-bot .who::after{content:" · bot";font-weight:400;color:var(--muted,#777)}
+.chat-body{margin-top:2px}
 .msg-image-previews img{width:64px;height:64px;object-fit:cover;border:1.5px solid var(--ink);border-radius:6px}
 .msg-opts{display:flex;flex-direction:column;gap:10px;margin:8px 0 12px}
 .msg-opt{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -1148,13 +1169,24 @@ document.querySelectorAll("form[data-member-search]").forEach(function (form) {
       if (w && w.checked) count += +form.getAttribute("data-waiting");
       if (m && m.checked) count += +form.getAttribute("data-maybe");
       var viaForum = form.querySelector("input[name=via]:checked").value === "forum";
-      var picked = form.querySelector("input[data-images]");
-      var images = picked ? picked.files.length : 0;
-      var text = form.querySelector("textarea[name=body]").value.trim();
-      if (!text && !images) { say("Write a message or attach an image.", true); return; }
-      ask = (viaForum ? "Post this in the forum thread, pinging " : "Send this by DM to ") +
-        count + (count === 1 ? " person" : " people") +
-        (images ? ", with " + images + (images === 1 ? " image" : " images") : "") + "?";
+      var what = viaForum ? "Post this in the forum thread, pinging " : "Send this by DM to ";
+      var extra = "";
+      if (form.hasAttribute("data-poll")) {
+        var answers = Array.prototype.filter.call(form.querySelectorAll("input[name=answer]"),
+          function (box) { return box.value.trim() !== ""; }).length;
+        if (!form.querySelector("input[name=question]").value.trim() || answers < 2) {
+          say("A poll needs a question and at least two answers.", true); return;
+        }
+        what = viaForum ? "Post this poll in the forum thread, pinging " : "Send this poll by DM to ";
+        if (!viaForum) extra = ". Each votes in their own copy; the page adds them up";
+      } else {
+        var picked = form.querySelector("input[data-images]");
+        var images = picked ? picked.files.length : 0;
+        var text = form.querySelector("textarea[name=body]").value.trim();
+        if (!text && !images) { say("Write a message or attach an image.", true); return; }
+        if (images) extra = ", with " + images + (images === 1 ? " image" : " images");
+      }
+      ask = what + count + (count === 1 ? " person" : " people") + extra + "?";
     }
     // Anyone already on the event is moved, not added, and the question
     // says so, with what happens to a place given up.
@@ -1382,7 +1414,7 @@ document.querySelectorAll("form[data-member-search]").forEach(function (form) {
   });
 
   // The message box counts what is typed against the limit.
-  document.querySelectorAll("form[data-message]").forEach(function (form) {
+  document.querySelectorAll("form[data-message]:not([data-poll])").forEach(function (form) {
     var text = form.querySelector("textarea[name=body]");
     var count = form.querySelector("[data-count]");
     var limit = text.getAttribute("maxlength");
@@ -1417,6 +1449,52 @@ document.querySelectorAll("form[data-member-search]").forEach(function (form) {
         previews.appendChild(img);
       });
       previews.hidden = files.length === 0;
+    });
+  });
+
+  // Message or poll: one card, two forms, one shown.
+  document.querySelectorAll("[data-msg-mode]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var card = btn.closest("section");
+      card.querySelectorAll("[data-msg-mode]").forEach(function (b) { b.classList.toggle("is-on", b === btn); });
+      card.querySelectorAll("[data-mode-panel]").forEach(function (panel) {
+        panel.hidden = panel.getAttribute("data-mode-panel") !== btn.getAttribute("data-msg-mode");
+      });
+    });
+  });
+  // A poll starts with three answer boxes and takes more up to Discord's
+  // limit.
+  document.querySelectorAll("form[data-poll]").forEach(function (form) {
+    var boxes = form.querySelector("[data-answer-boxes]");
+    var add = form.querySelector("[data-add-answer]");
+    var most = +form.getAttribute("data-answers-max");
+    add.addEventListener("click", function () {
+      var count = boxes.querySelectorAll("input").length;
+      if (count >= most) return;
+      var box = boxes.querySelector("input").cloneNode();
+      box.value = "";
+      box.placeholder = "Answer " + (count + 1);
+      boxes.appendChild(box);
+      box.focus();
+      add.hidden = count + 1 >= most;
+    });
+  });
+  // A folded section that reads from Discord does so when it is opened,
+  // so the page does not wait on Discord to load.
+  document.querySelectorAll("details[data-load]").forEach(function (d) {
+    var loaded = false;
+    d.addEventListener("toggle", function () {
+      if (!d.open || loaded) return;
+      loaded = true;
+      var target = d.querySelector("[data-loaded]");
+      fetch(d.getAttribute("data-load"), { credentials: "same-origin" })
+        .then(function (r) { return r.text().then(function (text) { return { ok: r.ok, text: text }; }); })
+        .then(function (res) {
+          if (res.ok) { target.innerHTML = res.text; return; }
+          loaded = false;
+          target.textContent = res.text || "Discord would not answer.";
+        })
+        .catch(function (err) { loaded = false; target.textContent = "Could not reach the server: " + err.message; });
     });
   });
 

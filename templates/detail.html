@@ -21,6 +21,25 @@
 {{end}}
 
 
+{{/* Who a message or poll goes to, and how: the same for both. */}}
+{{define "messageaudience"}}
+      <div class="msg-opts">
+        <div class="msg-opt"><span class="msg-label">To</span>
+          <span class="chips">
+            <span class="chip is-fixed">Going · {{len .Going}}</span>
+            {{if .Waiting}}<label class="chip"><input type="checkbox" name="include_waitlisted" value="on"> Waitlist · {{len .Waiting}}</label>{{end}}
+            {{if .Maybes}}<label class="chip"><input type="checkbox" name="include_maybe" value="on"> Maybe · {{len .Maybes}}</label>{{end}}
+          </span>
+        </div>
+        <div class="msg-opt"><span class="msg-label">How</span>
+          <span class="seg-control radio-seg" role="radiogroup" aria-label="How to send it">
+            <label{{if not .Event.ForumPostID}} class="is-off" title="This event has no forum post"{{end}}><input type="radio" name="via" value="forum" {{if .Event.ForumPostID}}checked{{else}}disabled{{end}}> Forum thread, pinging them</label>
+            <label{{if not .MessagesLeft}} class="is-off"{{end}} title="{{.MessageLimit}} per {{.MessageWindowMinutes}} minutes"><input type="radio" name="via" value="dm" {{if not .Event.ForumPostID}}checked{{end}}{{if not .MessagesLeft}} disabled{{end}}> Private DM to each <span class="muted">· {{.MessagesLeft}} left</span></label>
+          </span>
+        </div>
+      </div>
+{{end}}
+
 {{define "content"}}
 {{$canManage := .CanManage}}
 {{$ev := .Event}}
@@ -768,7 +787,11 @@
   <section class="card side-card" id="message">
     <details class="fold side-fold" data-remember{{if .Replies}} open{{end}}>
     <summary><h3>Message people</h3>{{if .Replies}} <span class="badge">{{len .Replies}} {{if eq (len .Replies) 1}}reply{{else}}replies{{end}}</span>{{end}}</summary>
-    <form method="post" action="/events/{{$ev.ID}}/message" enctype="multipart/form-data" data-async data-message class="message-form" data-dms-left="{{.MessagesLeft}}"
+    <div class="seg-control msg-mode" role="tablist" aria-label="Message or poll">
+      <button type="button" class="is-on" data-msg-mode="message">Message</button>
+      <button type="button" data-msg-mode="poll">Poll</button>
+    </div>
+    <form method="post" action="/events/{{$ev.ID}}/message" enctype="multipart/form-data" data-async data-message class="message-form" data-mode-panel="message" data-dms-left="{{.MessagesLeft}}"
           data-going="{{len .Going}}" data-waiting="{{len .Waiting}}" data-maybe="{{len .Maybes}}"
           data-images-max="{{.MessageImagesMaximumCount}}" data-images-max-bytes="{{.MessageImagesMaximumBytes}}">
       <textarea name="body" rows="4" maxlength="{{.MessageBodyLimit}}" placeholder="What do you want to tell them?"></textarea>
@@ -778,26 +801,44 @@
         <span class="hint">Up to {{.MessageImagesMaximumCount}}, {{.MessageImagesMaximumMegabytes}} MB in all · JPEG, PNG, GIF or WebP</span>
       </label>
       <div class="msg-image-previews" data-image-previews hidden></div>
-      <div class="msg-opts">
-        <div class="msg-opt"><span class="msg-label">To</span>
-          <span class="chips">
-            <span class="chip is-fixed">Going · {{len .Going}}</span>
-            {{if .Waiting}}<label class="chip"><input type="checkbox" name="include_waitlisted" value="on"> Waitlist · {{len .Waiting}}</label>{{end}}
-            {{if .Maybes}}<label class="chip"><input type="checkbox" name="include_maybe" value="on"> Maybe · {{len .Maybes}}</label>{{end}}
-          </span>
-        </div>
-        <div class="msg-opt"><span class="msg-label">How</span>
-          <span class="seg-control radio-seg" role="radiogroup" aria-label="How to send it">
-            <label{{if not $ev.ForumPostID}} class="is-off" title="This event has no forum post"{{end}}><input type="radio" name="via" value="forum" {{if $ev.ForumPostID}}checked{{else}}disabled{{end}}> Forum thread, pinging them</label>
-            <label{{if not .MessagesLeft}} class="is-off"{{end}} title="{{.MessageLimit}} per {{.MessageWindowMinutes}} minutes"><input type="radio" name="via" value="dm" {{if not $ev.ForumPostID}}checked{{end}}{{if not .MessagesLeft}} disabled{{end}}> Private DM to each <span class="muted">· {{.MessagesLeft}} left</span></label>
-          </span>
-        </div>
-      </div>
+      {{template "messageaudience" .}}
       <div class="msg-foot">
         <button {{if and (not $ev.ForumPostID) (not .MessagesLeft)}}disabled{{end}}>Send message</button>
         {{if not .MessagesLeft}}<span class="hint">DMs again at {{shortTime .MessagesNextAt}}</span>{{end}}
       </div>
     </form>
+    <form method="post" action="/events/{{$ev.ID}}/poll" data-async data-message data-poll class="message-form" data-mode-panel="poll" hidden
+          data-going="{{len .Going}}" data-waiting="{{len .Waiting}}" data-maybe="{{len .Maybes}}" data-answers-max="{{.PollAnswersMaximum}}">
+      <input name="question" maxlength="{{.PollQuestionMaximumCharacters}}" placeholder="What do you want to ask?">
+      <div class="poll-answer-boxes" data-answer-boxes>
+        <input name="answer" maxlength="{{.PollAnswerMaximumCharacters}}" placeholder="Answer 1">
+        <input name="answer" maxlength="{{.PollAnswerMaximumCharacters}}" placeholder="Answer 2">
+        <input name="answer" maxlength="{{.PollAnswerMaximumCharacters}}" placeholder="Answer 3">
+      </div>
+      <button type="button" class="btn-sm ghost" data-add-answer>+ Another answer</button>
+      <div class="poll-settings">
+        <label>Open for <input type="number" name="duration_hours" min="1" max="{{.PollDurationMaximumHours}}" value="{{.PollDurationDefaultHours}}" class="poll-hours"> hours</label>
+        <label class="chip"><input type="checkbox" name="allow_multiselect" value="on"> More than one answer</label>
+      </div>
+      <div class="hint">Up to {{.PollAnswersMaximum}} answers of {{.PollAnswerMaximumCharacters}} characters; open up to {{.PollDurationMaximumHours}} hours (32 days). Discord counts the votes.</div>
+      {{template "messageaudience" .}}
+      <div class="msg-foot">
+        <button {{if and (not $ev.ForumPostID) (not .MessagesLeft)}}disabled{{end}}>Send poll</button>
+        {{if not .MessagesLeft}}<span class="hint">DMs again at {{shortTime .MessagesNextAt}}</span>{{end}}
+      </div>
+    </form>
+
+    {{if .Polls}}
+    <div class="card-head sub-head"><h3>Polls</h3><span class="badge">{{len .Polls}}</span></div>
+    <ol class="polls">
+      {{range .Polls}}
+      <li><details data-load="/events/{{$ev.ID}}/polls/{{.Poll.ID}}/results">
+        <summary>📊 {{.Poll.Question}} <span class="muted">· {{if eq .Via "dm"}}by DM to {{.Delivered}}{{else}}in the forum thread{{end}} · {{shortTime .At}}</span></summary>
+        <div data-loaded><p class="hint">Reading the votes from Discord…</p></div>
+      </details></li>
+      {{end}}
+    </ol>
+    {{end}}
 
     <div class="card-head sub-head" id="replies"><h3>Replies</h3><span class="badge">{{len .Replies}}</span></div>
     {{if not .Replies}}<p class="empty">No replies yet.</p>{{end}}
@@ -823,6 +864,14 @@
       </li>
       {{end}}
     </ol>
+    </details>
+  </section>
+  {{end}}
+  {{if and $canManage $ev.ForumPostID}}
+  <section class="card side-card" id="forum-chat">
+    <details class="fold" data-load="/events/{{$ev.ID}}/forum-chat">
+      <summary><h3>Forum chat</h3></summary>
+      <div data-loaded><p class="hint">Reading the thread from Discord…</p></div>
     </details>
   </section>
   {{end}}

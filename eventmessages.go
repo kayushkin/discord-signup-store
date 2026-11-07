@@ -76,6 +76,8 @@ type EventMessage struct {
 	// Images are what was attached, in order; the images themselves are not
 	// kept.
 	Images []EventMessageImage `json:"images"`
+	// Poll is set when the message was a poll; Body is then its question.
+	Poll *EventPoll `json:"poll,omitempty"`
 }
 
 // EventMessageImage is one image attached to a message.
@@ -142,6 +144,11 @@ func (s *Store) ClaimMessage(m EventMessage) (int64, error) {
 			return 0, fmt.Errorf("record message image %s: %w", image.Filename, err)
 		}
 	}
+	if m.Poll != nil {
+		if err := insertPoll(tx, id, m.Poll); err != nil {
+			return 0, err
+		}
+	}
 	return id, tx.Commit()
 }
 
@@ -205,7 +212,17 @@ func (s *Store) Messages(eventID int64) ([]EventMessage, error) {
 			out[i].Images = append(out[i].Images, image)
 		}
 	}
-	return out, imageRows.Err()
+	if err := imageRows.Err(); err != nil {
+		return nil, err
+	}
+	polls, err := s.pollsByMessage(eventID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Poll = polls[out[i].ID]
+	}
+	return out, nil
 }
 
 // messageAllowance is how many messages by DM an event may still send in
@@ -298,25 +315,11 @@ func (s *Server) handleWebMessage(w http.ResponseWriter, r *http.Request) {
 		s.redirectWithNotice(w, r, ev.ID, "Nothing was sent: this event has no forum post to write in. Send it by DM instead.")
 		return
 	}
-	lists := []string{StateAttending}
-	for _, l := range []string{StateWaitlisted, StateMaybe} {
-		if r.FormValue("include_"+l) == "on" {
-			lists = append(lists, l)
-		}
-	}
-	roster, err := s.store.Roster(ev.ID, false)
+	lists, people, err := s.messageAudience(r, ev)
 	if err != nil {
 		log.Printf("[discord-signup] message: roster %d: %v", ev.ID, err)
 		http.Error(w, "could not read the roster", http.StatusInternalServerError)
 		return
-	}
-	var people []Signup
-	for _, sg := range roster {
-		for _, l := range lists {
-			if sg.State == l {
-				people = append(people, sg)
-			}
-		}
 	}
 	if len(people) == 0 {
 		s.redirectWithNotice(w, r, ev.ID, "Nothing was sent: nobody is on "+audienceWords(lists)+".")
@@ -432,6 +435,30 @@ func messageHeading(heading, body string) string {
 	return heading + "\n" + body
 }
 
+// messageAudience is the lists a message or poll goes to — going always, the
+// waitlist and Maybe when ticked — and the people on them.
+func (s *Server) messageAudience(r *http.Request, ev *Event) ([]string, []Signup, error) {
+	lists := []string{StateAttending}
+	for _, l := range []string{StateWaitlisted, StateMaybe} {
+		if r.FormValue("include_"+l) == "on" {
+			lists = append(lists, l)
+		}
+	}
+	roster, err := s.store.Roster(ev.ID, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	var people []Signup
+	for _, sg := range roster {
+		for _, l := range lists {
+			if sg.State == l {
+				people = append(people, sg)
+			}
+		}
+	}
+	return lists, people, nil
+}
+
 func mustMessages(store *Store, eventID int64) []EventMessage {
 	messages, err := store.Messages(eventID)
 	if err != nil {
@@ -478,7 +505,7 @@ func (s *Server) sendMessageByDM(ev *Event, session *WebSession, body string, im
 	}
 	var closed, broken []string
 	for _, sg := range people {
-		err := s.sendEventDMWithFiles(ev, sg.DiscordUserID, map[string]any{"content": content}, images, DMKindMessage, messageSummary(body, images))
+		_, _, err := s.sendEventDMWithFiles(ev, sg.DiscordUserID, map[string]any{"content": content}, images, DMKindMessage, messageSummary(body, images))
 		switch {
 		case err == nil:
 			delivered++

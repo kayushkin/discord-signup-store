@@ -387,6 +387,17 @@ regular. Values stored under the old name — `joined_via = pinned`, actor
 | `detail` | TEXT | Who had DMs closed, or what Discord said. |
 | `at` | INTEGER | When. |
 
+## `event_polls`, `event_poll_answers` and `event_poll_copies` — polls sent from the page, new 2026-11-07
+
+A poll is a message: its `event_messages` row (`body` is the question) carries
+`via`, the lists, the DM limit and the log, and `event_polls` hangs on it by
+`event_message_id` (unique) with `question`, `duration_hours` and
+`allow_multiselect`. `event_poll_answers` is its answers by `position` from 0;
+Discord numbers them from 1 in the same order. `event_poll_copies` is each
+copy sent — the forum post, or one DM per person (`discord_user_id`) — by
+`channel_id` and `message_id` (unique), which the page reads from Discord for
+the votes. Discord holds the votes; nothing here counts them.
+
 ## `event_message_images` — the images on an organizer's message, new 2026-11-07
 
 One row per image attached, in the order attached. What each image was is
