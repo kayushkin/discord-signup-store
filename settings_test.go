@@ -62,13 +62,15 @@ func TestTheRegistryReadsTheSameValuesTheCommandAlwaysDid(t *testing.T) {
 		"DISCORD_OAUTH_REDIRECT_URL":       "https://example.test/auth/callback",
 		"DISCORD_DEFAULT_TIMEZONE":         "America/Los_Angeles",
 		"DISCORD_GATEWAY_DISABLED":         "true",
+
+		"DISCORD_PRESENCE_RECORDING_ENABLED": "true",
 	}
 	set, err := NewSettingsRegistry(servicesettings.MapEnvironment(variables))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, definition := range SettingDefinitions() {
-		if definition.Key == SettingGatewayDisabled {
+		if definition.ValueType == msg.ServiceSettingValueTypeBoolean {
 			continue
 		}
 		if got := set.String(definition.Key); got != variables[definition.EnvironmentVariable] {
@@ -77,6 +79,9 @@ func TestTheRegistryReadsTheSameValuesTheCommandAlwaysDid(t *testing.T) {
 	}
 	if !set.Boolean(SettingGatewayDisabled) {
 		t.Error("DISCORD_GATEWAY_DISABLED=true left the gateway on")
+	}
+	if !set.Boolean(SettingPresenceRecordingEnabled) {
+		t.Error("DISCORD_PRESENCE_RECORDING_ENABLED=true left presence recording off")
 	}
 
 	// A variable set to the empty string is the same as unset, as it was when

@@ -100,7 +100,8 @@ operation.
   modals arrive as HTTP interactions, but `GUILD_SCHEDULED_EVENT_USER_ADD` is
   delivered only over the gateway, so `gateway.go` holds one WebSocket. It asks
   for no privileged intents (`GuildScheduledEvents`, `GuildMessageReactions`,
-  `Guilds`). Set `DISCORD_GATEWAY_DISABLED=true` to run without it; the
+  `Guilds`) unless `DISCORD_PRESENCE_RECORDING_ENABLED=true`, which adds
+  `GuildPresences` and keeps each member's changes of status (`presence.go`). Set `DISCORD_GATEWAY_DISABLED=true` to run without it; the
   Interested button then does not feed the roster.
 - **The bot's permissions.** Invite it with scope `bot` and permissions
   `17618224360528`: View Channel, Send Messages, Read Message History, Add

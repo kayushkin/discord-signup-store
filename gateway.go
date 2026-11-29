@@ -44,10 +44,11 @@ func NewGatewayListener(server *Server, resolveToken TokenResolver, notifyDiscon
 	if err != nil {
 		return nil, fmt.Errorf("build gateway session: %w", err)
 	}
-	// Only standard intents, so no approval and no verification. Deliberately
-	// narrow: this connection has no business reading what people write in a
-	// server, or seeing members or presences, and asking for intents it does
-	// not need would be asking for data it should not hold.
+	// Standard intents only, unless presence recording is switched on (see
+	// below), so no approval and no verification. Deliberately narrow: this
+	// connection has no business reading what people write in a server or
+	// listing its members, and asking for intents it does not need would be
+	// asking for data it should not hold.
 	// Scheduled events for the Interested bridge, reactions for the ✅ join on
 	// forum posts. Both standard intents — nothing privileged.
 	// GUILDS is what delivers GUILD_CREATE, which is how the bot notices it
@@ -62,6 +63,16 @@ func NewGatewayListener(server *Server, resolveToken TokenResolver, notifyDiscon
 	session.Identify.Intents = discordgo.IntentGuildScheduledEvents |
 		discordgo.IntentGuildMessageReactions | discordgo.IntentGuilds |
 		discordgo.IntentDirectMessages | discordgo.IntentGuildMessages
+	// GUILD_PRESENCES is privileged and asked for only when the operator set
+	// the service to record presence (presence.go). It delivers each
+	// PRESENCE_UPDATE and puts the members who are not offline in
+	// GUILD_CREATE. The application must have Presence Intent switched on in
+	// the Developer Portal: Discord closes a socket that asks for an intent
+	// the application lacks (close code 4014), and then nothing the gateway
+	// feeds works.
+	if server.presenceRecordingEnabled {
+		session.Identify.Intents |= discordgo.IntentGuildPresences
+	}
 
 	// discordgo's own reconnect is off. It ran once on this host and ended with
 	// no socket and no log line for five days; see gateway_supervisor.go.
@@ -80,6 +91,9 @@ func NewGatewayListener(server *Server, resolveToken TokenResolver, notifyDiscon
 	session.AddHandler(listener.onGuildDelete)
 	session.AddHandler(listener.onDirectMessage)
 	session.AddHandler(listener.onGuildMessage)
+	if server.presenceRecordingEnabled {
+		session.AddHandler(listener.onPresenceUpdate)
+	}
 	session.AddHandler(listener.onReady)
 	session.AddHandler(func(_ *discordgo.Session, _ *discordgo.Resumed) {
 		log.Print("[discord-signup] gateway resumed; events from the gap were replayed")
@@ -117,6 +131,42 @@ func (g *GatewayListener) onGuildMessage(_ *discordgo.Session, m *discordgo.Mess
 		return
 	}
 	g.server.addAutoReactions(m.GuildID, m.ChannelID, m.ID, m.Author.ID)
+}
+
+// presenceObservation reads the status out of a presence Discord sent. Only
+// the status and each client's status are read; activities are not.
+func presenceObservation(guildID string, p *discordgo.Presence) PresenceObservation {
+	observation := PresenceObservation{
+		GuildID:       guildID,
+		Status:        string(p.Status),
+		DesktopStatus: string(p.ClientStatus.Desktop),
+		MobileStatus:  string(p.ClientStatus.Mobile),
+		WebStatus:     string(p.ClientStatus.Web),
+	}
+	if p.User != nil {
+		observation.DiscordUserID = p.User.ID
+	}
+	return observation
+}
+
+// onPresenceUpdate keeps a member's change of status. Registered only when
+// presence recording is on.
+func (g *GatewayListener) onPresenceUpdate(_ *discordgo.Session, e *discordgo.PresenceUpdate) {
+	g.server.recordPresenceUpdate(presenceObservation(e.GuildID, &e.Presence))
+}
+
+// recordGuildPresences keeps the members who are not offline that came with a
+// server in GUILD_CREATE, which is how the record catches up after the socket
+// was opened fresh rather than resumed.
+func (g *GatewayListener) recordGuildPresences(guildID string, presences []*discordgo.Presence) {
+	notOffline := make([]PresenceObservation, 0, len(presences))
+	for _, presence := range presences {
+		if presence == nil {
+			continue
+		}
+		notOffline = append(notOffline, presenceObservation(guildID, presence))
+	}
+	g.server.recordPresenceSnapshot(guildID, notOffline)
 }
 
 // onUserAdd handles someone pressing Interested.
@@ -322,6 +372,9 @@ func (g *GatewayListener) onGuildCreate(_ *discordgo.Session, e *discordgo.Guild
 		return
 	}
 	g.server.recordGatewayGuild(e.ID, e.Name, e.OwnerID)
+	if g.server.presenceRecordingEnabled {
+		g.recordGuildPresences(e.ID, e.Presences)
+	}
 	if ch, err := g.server.store.GuildChannels(e.ID); err != nil || ch.Board != "" {
 		return
 	}

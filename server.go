@@ -67,6 +67,9 @@ type Server struct {
 	files *FileStoreClient
 	// messages files DM channels with message-store; nil when it is not set up.
 	messages *MessageStoreClient
+	// presenceRecordingEnabled makes the gateway ask for members' presence
+	// and keep each change (presence.go). False until EnablePresenceRecording.
+	presenceRecordingEnabled bool
 }
 
 // ReportGatewayStatus makes /healthz report the gateway's state from status.
@@ -172,6 +175,8 @@ func (s *Server) RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/dm-replies/keep-attachments", s.handleKeepReplyAttachments)
 	mux.HandleFunc("PATCH /api/auto-reactions/{id}", s.handleUpdateAutoReaction)
 	mux.HandleFunc("DELETE /api/auto-reactions/{id}", s.handleDeleteAutoReaction)
+	mux.HandleFunc("GET /api/presence-changes", s.handleListPresenceChanges)
+	mux.HandleFunc("GET /api/guilds/{guildID}/presence", s.handleGuildPresence)
 	mux.HandleFunc("GET /api/guilds", s.handleListGuilds)
 	mux.HandleFunc("GET /api/guilds/{guildID}/members/search", s.handleSearchGuildMembers)
 	mux.HandleFunc("GET /api/readable-names", s.handleListReadableNames)

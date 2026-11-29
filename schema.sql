@@ -952,3 +952,30 @@ CREATE TABLE IF NOT EXISTS attendance_updates (
     actor         TEXT NOT NULL,
     at            INTEGER NOT NULL
 );
+
+-- presence_changes: each change in a member's Discord status in a server, as
+-- the gateway reported it. Append-only, and written only when the service is
+-- set to record presence (DISCORD_PRESENCE_RECORDING_ENABLED). status is the
+-- member's overall status in Discord's own words (online, idle, dnd, offline)
+-- and the three *_status columns are the status of each kind of client, ''
+-- for a client that is not connected. A row is written only when one of the
+-- four differs from the member's last row in that server, so an update that
+-- only changes what someone is playing writes nothing. source says how the
+-- service learned it (presenceSources in presence.go): presence_update is a
+-- change Discord sent as it happened, so observed_at is when it happened;
+-- guild_snapshot is the state Discord gave when the socket was opened fresh,
+-- so the change itself happened some time before observed_at, while the
+-- service was not connected.
+CREATE TABLE IF NOT EXISTS presence_changes (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id        TEXT NOT NULL,
+    discord_user_id TEXT NOT NULL,
+    status          TEXT NOT NULL,
+    desktop_status  TEXT NOT NULL DEFAULT '',
+    mobile_status   TEXT NOT NULL DEFAULT '',
+    web_status      TEXT NOT NULL DEFAULT '',
+    source          TEXT NOT NULL,
+    observed_at     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS presence_changes_by_member ON presence_changes (guild_id, discord_user_id, id);
+CREATE INDEX IF NOT EXISTS presence_changes_by_time ON presence_changes (guild_id, observed_at);

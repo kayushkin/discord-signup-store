@@ -124,6 +124,10 @@ func main() {
 	// closes, because everything else here — buttons, rosters, the web page,
 	// the interaction endpoint — works without it, and refusing to boot over a
 	// socket would take all of that down with it. /healthz carries its state.
+	if settings.Boolean(discordsignup.SettingPresenceRecordingEnabled) {
+		srvAPI.EnablePresenceRecording()
+		log.Print("presence recording is on: the gateway asks for GUILD_PRESENCES and every change of status is kept")
+	}
 	if !settings.Boolean(discordsignup.SettingGatewayDisabled) {
 		gatewaySupervisor := discordsignup.NewGatewaySupervisor(srvAPI, discordsignup.AuthStoreTokenResolver(
 			settings.String(discordsignup.SettingAuthStoreURL),

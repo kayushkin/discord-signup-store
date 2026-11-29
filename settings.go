@@ -39,6 +39,7 @@ const (
 	SettingOAuthRedirectURL                   = "oauth_redirect_url"
 	SettingDefaultTimezone                    = "default_timezone"
 	SettingGatewayDisabled                    = "gateway_disabled"
+	SettingPresenceRecordingEnabled           = "presence_recording_enabled"
 	SettingFileStoreURL                       = "file_store_url"
 	SettingFileStoreServiceToken              = "file_store_service_token"
 	SettingMessageStoreURL                    = "message_store_url"
@@ -94,6 +95,8 @@ func SettingDefinitions() []servicesettings.Definition {
 			Description: "The IANA zone a time typed into a Discord form is read in, such as America/Los_Angeles. Unset reads times as UTC and says so at start. A name that is not a zone stops the start."},
 		{Key: SettingGatewayDisabled, EnvironmentVariable: "DISCORD_GATEWAY_DISABLED", Kind: msg.ServiceSettingKindBehavior, ValueType: msg.ServiceSettingValueTypeBoolean, Default: "false",
 			Description: "true stops the service from opening Discord's gateway socket. Without it, Discord's own Interested button no longer feeds the roster; buttons, rosters and the API keep working."},
+		{Key: SettingPresenceRecordingEnabled, EnvironmentVariable: "DISCORD_PRESENCE_RECORDING_ENABLED", Kind: msg.ServiceSettingKindBehavior, ValueType: msg.ServiceSettingValueTypeBoolean, Default: "false",
+			Description: "true makes the gateway ask Discord for members' presence and keep every change of status (online, idle, dnd, offline, and the same for each kind of client) in presence_changes. Switch on Presence Intent for the application in the Developer Portal first: Discord closes a socket that asks for an intent the application lacks, and then nothing the gateway feeds works."},
 		{Key: SettingFileStoreURL, EnvironmentVariable: "FILE_STORE_URL", Kind: msg.ServiceSettingKindWiring, ValueType: msg.ServiceSettingValueTypeString,
 			Description: "Where file-store keeps the photos people upload for their avatars until the drawing is approved. Unset, or with no token, turns avatar uploads off; everything else keeps working. Set in a host-local drop-in with the token."},
 		{Key: SettingFileStoreServiceToken, EnvironmentVariable: "FILE_STORE_SERVICE_TOKEN", Kind: msg.ServiceSettingKindSecret, ValueType: msg.ServiceSettingValueTypeString,

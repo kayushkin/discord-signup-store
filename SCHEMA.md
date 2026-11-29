@@ -504,6 +504,23 @@ refusal from Discord (most likely a missing Add Reactions permission in that
 channel) is kept in `last_error`, because nobody else would see it. The rules
 are set on dash's Messages pages.
 
+## `presence_changes` — when each member's Discord status changed, new 2026-11-29
+
+`id`, `guild_id`, `discord_user_id`, `status` (Discord's word: `online`,
+`idle`, `dnd`, `offline`), `desktop_status`, `mobile_status`, `web_status`
+(the status of each kind of client, `''` when it is not connected), `source`,
+`observed_at`. Append-only, and written only while
+`DISCORD_PRESENCE_RECORDING_ENABLED` is true, which also makes the gateway ask
+for the privileged GUILD_PRESENCES intent. A row is written only when one of
+the four statuses differs from the member's last row in that server, so an
+update that only changes what someone is playing writes nothing; activities
+and custom status text are never read. `source` is `presence_update` for a
+change Discord sent as it happened, and `guild_snapshot` for what was found
+when the socket was opened fresh: the members listed as not offline, and an
+`offline` row for anyone whose last row said otherwise and who is no longer
+listed. A snapshot row's change happened some time before its `observed_at`,
+while nothing was listening. See `presence.go`.
+
 ## The potluck sheet, new 2026-10-26
 
 See `potluck.go`. Only rows of people going are shown or counted, so someone who leaves drops off the sheet and comes back on it if they rejoin.
