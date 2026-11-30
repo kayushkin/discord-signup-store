@@ -20,8 +20,12 @@ import (
 // file and reaches this unit through a drop-in, never the tracked unit.
 type FileStoreClient struct {
 	baseURL string
-	token   string
-	http    *http.Client
+	// token is the standalone file-store's service token.
+	token string
+	// llmBridgeServiceToken, when set, is llm-bridge-server's service token,
+	// sent in place of token to the bridge's file-store.
+	llmBridgeServiceToken string
+	http                  *http.Client
 }
 
 // fileStoreOwnerService is how this service names itself as a file's owner.
@@ -37,13 +41,27 @@ func NewFileStoreClient(baseURL, token string) *FileStoreClient {
 	if baseURL == "" || token == "" {
 		return nil
 	}
+	return &FileStoreClient{baseURL: strings.TrimRight(baseURL, "/"), token: token, http: fileStoreHTTPClient()}
+}
+
+// NewLLMBridgeFileStoreClient calls the file-store llm-bridge-server serves,
+// with the bridge's service token, which acts as the operator.
+func NewLLMBridgeFileStoreClient(bridge *LLMBridge) *FileStoreClient {
+	return &FileStoreClient{baseURL: bridge.BaseURL + llmBridgeFileStorageMount, llmBridgeServiceToken: bridge.ServiceToken, http: fileStoreHTTPClient()}
+}
+
+func fileStoreHTTPClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 30 * time.Second
-	return &FileStoreClient{baseURL: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{Transport: transport}}
+	return &http.Client{Transport: transport}
 }
 
 func (c *FileStoreClient) do(request *http.Request) (*http.Response, error) {
-	request.Header.Set("X-File-Store-Service-Token", c.token)
+	if c.llmBridgeServiceToken != "" {
+		request.Header.Set(llmBridgeServiceTokenHeader, c.llmBridgeServiceToken)
+	} else {
+		request.Header.Set("X-File-Store-Service-Token", c.token)
+	}
 	return c.http.Do(request)
 }
 

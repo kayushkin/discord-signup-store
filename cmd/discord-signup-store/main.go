@@ -59,7 +59,16 @@ func main() {
 	)
 
 	srvAPI := discordsignup.NewServer(store, verifier, discord)
-	if messages := discordsignup.NewMessageStoreClient(settings.String(discordsignup.SettingMessageStoreURL)); messages != nil {
+	// Once file-store and message-store live in llm-bridge-server, the bridge
+	// settings send both there; unset, the standalone stores are called.
+	llmBridge, err := discordsignup.LLMBridgeFromSettings(settings)
+	if err != nil {
+		log.Fatalf("llm-bridge settings: %v", err)
+	}
+	if llmBridge != nil {
+		srvAPI.EnableMessageStore(discordsignup.NewLLMBridgeMessageStoreClient(llmBridge))
+		log.Printf("DM channels are filed with llm-bridge-server's message-store at %s, for %s", llmBridge.BaseURL, llmBridge.RecordOwnerPrincipalID)
+	} else if messages := discordsignup.NewMessageStoreClient(settings.String(discordsignup.SettingMessageStoreURL)); messages != nil {
 		srvAPI.EnableMessageStore(messages)
 	} else {
 		log.Print("DM channels are not filed with message-store (MESSAGE_STORE_URL unset)")
@@ -106,7 +115,10 @@ func main() {
 		log.Printf("web surface enabled, callback %s", redirect)
 		// Avatars keep the photos people upload in file-store until the
 		// drawing is approved. Without file-store the avatar page says so.
-		if files := discordsignup.NewFileStoreClient(
+		if llmBridge != nil {
+			srvAPI.EnableAvatars(discordsignup.NewLLMBridgeFileStoreClient(llmBridge))
+			log.Printf("avatar photos are kept in llm-bridge-server's file-store at %s", llmBridge.BaseURL)
+		} else if files := discordsignup.NewFileStoreClient(
 			settings.String(discordsignup.SettingFileStoreURL),
 			settings.String(discordsignup.SettingFileStoreServiceToken),
 		); files != nil {

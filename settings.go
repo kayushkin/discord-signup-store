@@ -43,6 +43,9 @@ const (
 	SettingFileStoreURL                       = "file_store_url"
 	SettingFileStoreServiceToken              = "file_store_service_token"
 	SettingMessageStoreURL                    = "message_store_url"
+	SettingLLMBridgeURL                       = "llm_bridge_url"
+	SettingLLMBridgeServiceTokenFile          = "llm_bridge_service_token_file"
+	SettingMessageRecordOwnerPrincipalID      = "message_record_owner_principal_id"
 )
 
 // DefaultListenAddress is where the service listens with nothing set. Loopback,
@@ -103,6 +106,12 @@ func SettingDefinitions() []servicesettings.Definition {
 			Description: "file-store's service token. It reads every file file-store holds, so it comes from ~/.config/file-store-tokens.env through a host-local drop-in, never the tracked unit."},
 		{Key: SettingMessageStoreURL, EnvironmentVariable: "MESSAGE_STORE_URL", Kind: msg.ServiceSettingKindWiring, ValueType: msg.ServiceSettingValueTypeString,
 			Description: "Where message-store answers. Each DM channel the bot opens or is written to in is filed there, so message-import-discord-bot can read it: Discord gives a bot no list of its DMs. Unset files nothing; everything else keeps working."},
+		{Key: SettingLLMBridgeURL, EnvironmentVariable: "DISCORD_SIGNUP_LLM_BRIDGE_URL", Kind: msg.ServiceSettingKindWiring, ValueType: msg.ServiceSettingValueTypeString,
+			Description: "llm-bridge-server's base URL, once file-store and message-store live in it. Set, avatar photos go to <this>/file-storage/files… and DM channels are filed at <this>/messages/imports…, with the service token from llm_bridge_service_token_file; file_store_url, file_store_service_token and message_store_url then go unused. Empty calls the standalone stores as before."},
+		{Key: SettingLLMBridgeServiceTokenFile, EnvironmentVariable: "DISCORD_SIGNUP_LLM_BRIDGE_SERVICE_TOKEN_FILE", Kind: msg.ServiceSettingKindPath, ValueType: msg.ServiceSettingValueTypeString,
+			Description: "A mode-600 file holding the line LLMBRIDGE_SERVICE_TOKEN=…, llm-bridge-server's service token, read once at start and sent as X-LLM-Bridge-Service-Token. Only that line is read. Required when llm_bridge_url is set, and refused when it is not."},
+		{Key: SettingMessageRecordOwnerPrincipalID, EnvironmentVariable: "DISCORD_SIGNUP_MESSAGE_RECORD_OWNER_PRINCIPAL_ID", Kind: msg.ServiceSettingKindWiring, ValueType: msg.ServiceSettingValueTypeString,
+			Description: "principal-store's id of the person whose message-store records the bot's DM channels are, such as principal_000001. The bridge's message-store makes every record owned by the principal that makes it, so DM channels are filed with the service token and this id as X-Principal-Id, where message-import-discord-bot finds them. Required when llm_bridge_url is set, and refused when it is not."},
 	}
 }
 

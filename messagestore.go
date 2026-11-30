@@ -23,6 +23,9 @@ import (
 type MessageStoreClient struct {
 	baseURL string
 	http    *http.Client
+	// llmBridge, when set, is llm-bridge-server's message-store: every call
+	// carries its service token and the record owner's principal id.
+	llmBridge *LLMBridge
 
 	mu sync.Mutex
 	// filed is each channel filed since start, so a burst of DMs to one
@@ -38,6 +41,19 @@ func NewMessageStoreClient(baseURL string) *MessageStoreClient {
 	}
 	return &MessageStoreClient{baseURL: strings.TrimRight(baseURL, "/"), http: &http.Client{Timeout: 30 * time.Second}, filed: map[string]bool{}}
 }
+
+// NewLLMBridgeMessageStoreClient files DM channels with the message-store
+// llm-bridge-server serves, as the bridge's record owner.
+func NewLLMBridgeMessageStoreClient(bridge *LLMBridge) *MessageStoreClient {
+	return &MessageStoreClient{baseURL: bridge.BaseURL + llmBridgeMessageStoreMount, llmBridge: bridge, http: &http.Client{Timeout: 30 * time.Second}, filed: map[string]bool{}}
+}
+
+// Headers llm-bridge-server reads its service token and the principal a call
+// acts for from.
+const (
+	llmBridgeServiceTokenHeader = "X-LLM-Bridge-Service-Token"
+	llmBridgePrincipalIDHeader  = "X-Principal-Id"
+)
 
 // DirectMessageChannel is a DM channel and the person on the other side.
 type DirectMessageChannel struct {
@@ -101,7 +117,16 @@ func (c *MessageStoreClient) post(path string, body, out any) error {
 	if err != nil {
 		return err
 	}
-	response, err := c.http.Post(c.baseURL+path, "application/json", bytes.NewReader(encoded))
+	request, err := http.NewRequest(http.MethodPost, c.baseURL+path, bytes.NewReader(encoded))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	if c.llmBridge != nil {
+		request.Header.Set(llmBridgeServiceTokenHeader, c.llmBridge.ServiceToken)
+		request.Header.Set(llmBridgePrincipalIDHeader, c.llmBridge.RecordOwnerPrincipalID)
+	}
+	response, err := c.http.Do(request)
 	if err != nil {
 		return fmt.Errorf("message-store POST %s: %w", path, err)
 	}
