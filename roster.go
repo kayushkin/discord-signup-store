@@ -314,8 +314,9 @@ func (s *Store) Roster(eventID int64, includeWithdrawn bool) ([]Signup, error) {
 // History returns the append-only signup update log for an event, oldest first.
 // This is the record Discord does not keep.
 func (s *Store) History(eventID int64, limit int) ([]SignupUpdate, error) {
-	if limit <= 0 || limit > 1000 {
-		limit = 500
+	limit, err := pageLimit(limit, 500, 1000)
+	if err != nil {
+		return nil, err
 	}
 	// LEFT JOIN, not JOIN: every signup update is written alongside a signup row
 	// today, but a missing one must show the id rather than drop the row out of

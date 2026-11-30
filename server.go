@@ -3,6 +3,7 @@ package discordsignup
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -616,6 +617,20 @@ func writeStoreError(w http.ResponseWriter, err error) {
 	}
 }
 
+// optionalLimit reads ?limit=: 0 when absent, an error when it is not a whole
+// number. The store decides the default and the maximum.
+func optionalLimit(r *http.Request) (int, error) {
+	raw := r.URL.Query().Get("limit")
+	if raw == "" {
+		return 0, nil
+	}
+	limit, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("limit must be a whole number, got %q", raw)
+	}
+	return limit, nil
+}
+
 func pathID(r *http.Request, name string) (int64, error) {
 	return strconv.ParseInt(r.PathValue(name), 10, 64)
 }
@@ -640,7 +655,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, err := optionalLimit(r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	events, err := s.store.ListEvents(r.URL.Query().Get("guild_id"), r.URL.Query().Get("status"), limit)
 	if err != nil {
 		writeStoreError(w, err)
@@ -843,7 +862,11 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id must be an integer"})
 		return
 	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, err := optionalLimit(r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	history, err := s.store.History(id, limit)
 	if err != nil {
 		writeStoreError(w, err)

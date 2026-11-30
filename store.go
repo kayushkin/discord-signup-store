@@ -912,11 +912,29 @@ func (s *Store) fillCounts(e *Event) error {
 	return nil
 }
 
+// pageLimit is the number of rows a list returns: requested, or defaultRows
+// when the caller sent none. A limit above maximumRows, or a negative one, is
+// an error that names the problem, never a quiet cap: a caller that pages
+// until a short page would read the capped page as the last one and stop with
+// rows unread.
+func pageLimit(requested, defaultRows, maximumRows int) (int, error) {
+	switch {
+	case requested < 0:
+		return 0, fmt.Errorf("%w: limit must not be negative, got %d", ErrInvalidEvent, requested)
+	case requested == 0:
+		return defaultRows, nil
+	case requested > maximumRows:
+		return 0, fmt.Errorf("%w: limit must be at most %d, got %d", ErrInvalidEvent, maximumRows, requested)
+	}
+	return requested, nil
+}
+
 // ListEvents returns rosters, newest first. guildID and status are optional
 // filters; empty means no filter.
 func (s *Store) ListEvents(guildID, status string, limit int) ([]Event, error) {
-	if limit <= 0 || limit > 500 {
-		limit = 100
+	limit, err := pageLimit(limit, 100, 500)
+	if err != nil {
+		return nil, err
 	}
 	query := `SELECT ` + eventColumns + ` FROM events WHERE deleted_at = 0`
 	args := []any{}
