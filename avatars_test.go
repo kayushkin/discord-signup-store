@@ -3,6 +3,7 @@ package discordsignup
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -14,7 +15,11 @@ import (
 	"testing"
 )
 
-// fakeFileStore holds files in memory, as file-store's routes answer.
+// fakeFileStore holds files in memory, and answers as file-store's routes do:
+// 201 with the file's row on upload, a JSON error on a refusal, and
+// {"error":"not found"} for an id it does not hold (measured against
+// file-store's binary). Go's router answers a route file-store lacks with
+// "404 page not found", which is not a miss.
 type fakeFileStore struct {
 	mu     sync.Mutex
 	files  map[string][]byte
@@ -28,7 +33,7 @@ func newFakeFileStore(t *testing.T) (*fakeFileStore, *FileStoreClient) {
 	mux := http.NewServeMux()
 	check := func(w http.ResponseWriter, r *http.Request) bool {
 		if r.Header.Get("X-File-Store-Service-Token") != "file-token" {
-			http.Error(w, "no token", http.StatusUnauthorized)
+			fileStoreFakeError(w, http.StatusUnauthorized, "send X-File-Store-Service-Token: this store serves only services that check who may read a file")
 			return false
 		}
 		return true
@@ -44,8 +49,10 @@ func newFakeFileStore(t *testing.T) (*fakeFileStore, *FileStoreClient) {
 		fake.files[id] = content
 		fake.owners[id] = r.URL.Query().Get("owner_service") + " " + r.URL.Query().Get("owner_ref")
 		fake.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(map[string]string{"id": id})
+		json.NewEncoder(w).Encode(map[string]any{"id": id, "size_bytes": len(content), "filename": r.URL.Query().Get("filename"),
+			"owner_service": r.URL.Query().Get("owner_service"), "owner_ref": r.URL.Query().Get("owner_ref")})
 	})
 	mux.HandleFunc("GET /files/{id}/content", func(w http.ResponseWriter, r *http.Request) {
 		if !check(w, r) {
@@ -55,7 +62,7 @@ func newFakeFileStore(t *testing.T) (*fakeFileStore, *FileStoreClient) {
 		content, ok := fake.files[r.PathValue("id")]
 		fake.mu.Unlock()
 		if !ok {
-			http.NotFound(w, r)
+			fileStoreFakeError(w, http.StatusNotFound, fileStoreMissBody)
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -70,7 +77,7 @@ func newFakeFileStore(t *testing.T) (*fakeFileStore, *FileStoreClient) {
 		delete(fake.files, r.PathValue("id"))
 		fake.mu.Unlock()
 		if !ok {
-			http.NotFound(w, r)
+			fileStoreFakeError(w, http.StatusNotFound, fileStoreMissBody)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -78,6 +85,13 @@ func newFakeFileStore(t *testing.T) (*fakeFileStore, *FileStoreClient) {
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	return fake, NewFileStoreClient(server.URL, "file-token")
+}
+
+// fileStoreFakeError writes an error as file-store's writeError does.
+func fileStoreFakeError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"error": message})
 }
 
 func (f *fakeFileStore) count() int {
@@ -436,5 +450,30 @@ func TestACharacterComesWithItsWholeBody(t *testing.T) {
 	askForDrawing(t, mux, member.Token, map[string]string{"kind": AvatarRequestEditDrawing, "base_drawing_id": fmt.Sprint(saved.DrawingID), "comment": "a hat"}, nil)
 	if toDraw := callAPI(mux, http.MethodGet, "/api/avatar-requests/to-draw", "").Body.String(); !strings.Contains(toDraw, `"base_drawing_format":"character"`) {
 		t.Errorf("to-draw = %s", toDraw)
+	}
+}
+
+// A 404 is "no such file" only when file-store says so. Go's router answers a
+// route file-store lacks — or another service at FILE_STORE_URL — with "404
+// page not found", and read as a miss that made a purge report a person's
+// photo deleted while file-store still kept it.
+func TestOnlyFileStoresOwnNotFoundIsAMissingFile(t *testing.T) {
+	_, client := newFakeFileStore(t)
+	if err := client.PurgePhoto("file_999999"); err != nil {
+		t.Fatalf("purging a file file-store does not hold is already done; got %v", err)
+	}
+	if _, _, err := client.PhotoContent("file_999999"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reading a file file-store does not hold = %v, want ErrNotFound", err)
+	}
+
+	elsewhere := httptest.NewServer(http.NewServeMux()) // every route is Go's router 404
+	t.Cleanup(elsewhere.Close)
+	wrong := NewFileStoreClient(elsewhere.URL, "file-token")
+	err := wrong.PurgePhoto("file_000001")
+	if err == nil || !strings.Contains(err.Error(), "FILE_STORE_URL") {
+		t.Fatalf("a purge answered by a router 404 = %v, want an error naming FILE_STORE_URL", err)
+	}
+	if _, _, err := wrong.PhotoContent("file_000001"); err == nil || errors.Is(err, ErrNotFound) {
+		t.Fatalf("a read answered by a router 404 = %v, want an error that is not ErrNotFound", err)
 	}
 }

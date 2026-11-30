@@ -49,7 +49,31 @@ func (c *FileStoreClient) do(request *http.Request) (*http.Response, error) {
 
 func fileStoreRefusal(response *http.Response) error {
 	body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-	return fmt.Errorf("file-store answered %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+	return fileStoreRefusalBody(response.StatusCode, body)
+}
+
+func fileStoreRefusalBody(status int, body []byte) error {
+	return fmt.Errorf("file-store answered %d: %s", status, strings.TrimSpace(string(body)))
+}
+
+// fileStoreMissBody is the body file-store answers when it holds no file with
+// the id asked for (file-store's writeStoreError).
+const fileStoreMissBody = "not found"
+
+// fileStoreHasNoSuchFile reads a 404 and says whether file-store itself
+// answered that it holds no such file. Any other 404 — Go's router answering
+// "404 page not found" for a route it lacks, or another service at
+// FILE_STORE_URL — is an error: read as "no such file", a purge would report
+// a person's photo deleted while file-store still keeps it.
+func fileStoreHasNoSuchFile(response *http.Response) (bool, error) {
+	body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+	var answer struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &answer) == nil && answer.Error == fileStoreMissBody {
+		return true, nil
+	}
+	return false, fmt.Errorf("%w (is FILE_STORE_URL file-store's address?)", fileStoreRefusalBody(response.StatusCode, body))
 }
 
 // UploadAvatarPhoto stores one person's photo and returns its file id.
@@ -103,6 +127,10 @@ func (c *FileStoreClient) PhotoContent(fileID string) ([]byte, string, error) {
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusNotFound {
+		noSuchFile, err := fileStoreHasNoSuchFile(response)
+		if !noSuchFile {
+			return nil, "", fmt.Errorf("read file %s from file-store: %w", fileID, err)
+		}
 		return nil, "", fmt.Errorf("%w: file-store has no file %s", ErrNotFound, fileID)
 	}
 	if response.StatusCode != http.StatusOK {
@@ -117,8 +145,8 @@ func (c *FileStoreClient) PhotoContent(fileID string) ([]byte, string, error) {
 	return content, http.DetectContentType(content), nil
 }
 
-// PurgePhoto destroys a photo, row and bytes. A photo file-store no longer
-// has is already what this asks for.
+// PurgePhoto destroys a photo, row and bytes. A photo file-store says it no
+// longer has is already what this asks for; a 404 from anything else is not.
 func (c *FileStoreClient) PurgePhoto(fileID string) error {
 	request, err := http.NewRequest(http.MethodDelete, c.baseURL+"/files/"+url.PathEscape(fileID)+"?hard=true", nil)
 	if err != nil {
@@ -129,8 +157,15 @@ func (c *FileStoreClient) PurgePhoto(fileID string) error {
 		return fmt.Errorf("purge from file-store: %w", err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusNoContent && response.StatusCode != http.StatusNotFound {
+	switch response.StatusCode {
+	case http.StatusNoContent:
+		return nil
+	case http.StatusNotFound:
+		if _, err := fileStoreHasNoSuchFile(response); err != nil {
+			return fmt.Errorf("purge file %s from file-store: %w", fileID, err)
+		}
+		return nil
+	default:
 		return fileStoreRefusal(response)
 	}
-	return nil
 }
