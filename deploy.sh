@@ -120,12 +120,22 @@ ADDR="$(systemctl --user show "$SERVICE" -p Environment --value \
         | tr ' ' '\n' | sed -n 's/^DISCORD_SIGNUP_ADDR=//p')"
 : "${ADDR:?could not read DISCORD_SIGNUP_ADDR out of the running unit}"
 
+# The unit is Type=simple, so systemd calls it active as soon as the process
+# starts, before it opens the database and listens. Give it up to 30 seconds;
+# a check that runs once found "connection refused" on a good deploy.
 step "Smoke-checking http://$ADDR/healthz…"
-HEALTH="$(curl -sfS --max-time 5 "http://$ADDR/healthz")" || {
-  echo "ERROR: /healthz did not answer" >&2
+HEALTH=""
+for _ in $(seq 1 30); do
+  HEALTH="$(curl -sfS --max-time 5 "http://$ADDR/healthz" 2>/dev/null)" && break
+  HEALTH=""
+  sleep 1
+done
+if [ -z "$HEALTH" ]; then
+  echo "ERROR: /healthz did not answer within 30 seconds" >&2
+  curl -sS --max-time 5 "http://$ADDR/healthz" >&2 || true
   journalctl --user -u "$SERVICE" -n 30 --no-pager >&2
   exit 1
-}
+fi
 echo "    $HEALTH"
 
 # The endpoint is useless if it does not reject a bad signature: Discord probes
