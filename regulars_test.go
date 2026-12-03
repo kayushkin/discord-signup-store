@@ -1,6 +1,7 @@
 package discordsignup
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -148,5 +149,34 @@ func TestAMemberMakesThemselvesARegular(t *testing.T) {
 	postForm(t, mux, member.Token, eventPath(ev)+"/regulars", url.Values{"discord_user_id": {"member"}, "regular": {"false"}})
 	if regulars, _ = store.Regulars(ev.ID); regulars[0].EndedAt == 0 {
 		t.Error("member is still a regular after stopping")
+	}
+}
+
+// TestTheOperatorEndsSomeonesRegularPlace through the admin API: they stop
+// being a regular, and a second call finds nobody to stop.
+func TestTheOperatorEndsSomeonesRegularPlace(t *testing.T) {
+	_, store, _, mux, _ := webTestServer(t)
+	ev := publishedEvent(t, store, 4, "host")
+	rule := "FREQ=WEEKLY"
+	store.UpdateEvent(ev.ID, EventPatch{RecurrenceRule: &rule})
+	if _, err := store.MakeRegular(ev.ID, "dana", "Dana", "test"); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/events/%d/regulars/dana?actor=agent", ev.ID)
+	first := httptest.NewRecorder()
+	mux.ServeHTTP(first, httptest.NewRequest(http.MethodDelete, path, nil))
+	if first.Code != http.StatusNoContent {
+		t.Fatalf("ending dana's regular place: %d %s", first.Code, first.Body)
+	}
+	regulars, _ := store.Regulars(ev.ID)
+	for _, regular := range regulars {
+		if regular.DiscordUserID == "dana" && regular.EndedAt == 0 {
+			t.Fatal("dana is still a regular")
+		}
+	}
+	again := httptest.NewRecorder()
+	mux.ServeHTTP(again, httptest.NewRequest(http.MethodDelete, path, nil))
+	if again.Code != http.StatusNotFound {
+		t.Errorf("ending it twice answered %d, want 404", again.Code)
 	}
 }

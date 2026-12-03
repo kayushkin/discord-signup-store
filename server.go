@@ -181,6 +181,7 @@ func (s *Server) RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/events/{id}/signups", s.handleRoster)
 	mux.HandleFunc("POST /api/events/{id}/signups", s.handleAdminJoin)
 	mux.HandleFunc("DELETE /api/events/{id}/signups/{userID}", s.handleAdminLeave)
+	mux.HandleFunc("DELETE /api/events/{id}/regulars/{userID}", s.handleAdminEndRegular)
 	mux.HandleFunc("POST /api/events/{id}/maybe", s.handleAdminMaybe)
 	mux.HandleFunc("GET /api/site-admins", s.handleListSiteAdmins)
 	mux.HandleFunc("PUT /api/site-admins/{userID}", s.handleAddSiteAdmin)

@@ -373,3 +373,25 @@ func (s *Server) makePersonRegular(ev *Event, session *WebSession, userID string
 	}
 	return placed + " " + name + " is a regular now: a place on every date."
 }
+
+// handleAdminEndRegular: DELETE /api/events/{id}/regulars/{userID}. The
+// operator's way to stop someone being a regular, as Not a regular does on the
+// event page: they keep the current date's place (remove that with DELETE
+// /api/events/{id}/signups/{userID}) and are not put on the next one. 404 when
+// they are not a regular. ?actor= names who asked, "operator" by default.
+func (s *Server) handleAdminEndRegular(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id must be an integer"})
+		return
+	}
+	actor := r.URL.Query().Get("actor")
+	if actor == "" {
+		actor = "operator"
+	}
+	if err := s.store.EndRegular(id, r.PathValue("userID"), actor); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
