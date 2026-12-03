@@ -1001,3 +1001,27 @@ CREATE TABLE IF NOT EXISTS calendar_feed_members (
     position        INTEGER NOT NULL,
     PRIMARY KEY (feed_id, discord_user_id)
 );
+
+-- calendar_feed_entries: events typed into a feed by hand (a friend's party
+-- that is no Discord event), listed beside the members' Discord signups. A
+-- timed entry keeps its instants in UTC (starts_at, ends_at) and the IANA zone
+-- it was given in (time_zone); an all-day entry keeps its first and last day
+-- (start_date, end_date, both YYYY-MM-DD, end inclusive) and starts_at 0.
+CREATE TABLE IF NOT EXISTS calendar_feed_entries (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    feed_id      INTEGER NOT NULL REFERENCES calendar_feeds(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL,
+    all_day      INTEGER NOT NULL DEFAULT 0,
+    starts_at    INTEGER NOT NULL DEFAULT 0,
+    ends_at      INTEGER NOT NULL DEFAULT 0,
+    time_zone    TEXT NOT NULL DEFAULT '',
+    start_date   TEXT NOT NULL DEFAULT '',
+    end_date     TEXT NOT NULL DEFAULT '',
+    location     TEXT NOT NULL DEFAULT '',
+    notes        TEXT NOT NULL DEFAULT '',
+    requested_by TEXT NOT NULL DEFAULT '',
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_calendar_feed_entries_feed ON calendar_feed_entries(feed_id);

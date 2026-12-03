@@ -591,3 +591,7 @@ Who went to an event: one row per person per date, only for people who went. `ba
 ## calendar_feeds, calendar_feed_members — private calendar links, new 2026-12-03
 
 `calendar_feeds` is one private calendar link: `name`, `token_sha256` (unique; the token itself is shown once, at creation or rotation, and never stored), `created_at`, `token_rotated_at`. `calendar_feed_members` says whose signups it follows: `feed_id` (cascade), `discord_user_id`, the `label` the feed shows for them, `position`; primary key `(feed_id, discord_user_id)`. The feed is read at `GET /calendars/{token}.ics` and computed from `signups` and `events` on every read (`calendarfeeds.go`); nothing about the events is copied.
+
+## calendar_feed_entries — events typed into a calendar feed, new 2026-12-03
+
+One event that is no Discord event, shown in one feed beside its members' signups: `feed_id` (cascade), `title`, `all_day` (0 or 1); a timed entry keeps `starts_at` and `ends_at` (unix seconds, UTC) and the IANA `time_zone` its times were given in; an all-day entry keeps `start_date` and `end_date` (`YYYY-MM-DD`, the last day included) and `starts_at` 0. Also `location`, `notes`, `requested_by` (free text: who asked for it), `created_at`, `updated_at`. Written through `/api/calendar-feeds/{id}/entries` (`calendarfeedentries.go`).

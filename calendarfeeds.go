@@ -243,23 +243,23 @@ func (s *Store) RotateCalendarFeedToken(id int64) (CalendarFeed, string, error) 
 	return feed, token, err
 }
 
-// calendarFeedEntry is one event in a feed, with the feed members on it.
-type calendarFeedEntry struct {
+// calendarFeedSignedUpEvent is one Discord event in a feed, with the feed members signed up for it.
+type calendarFeedSignedUpEvent struct {
 	Event   Event
-	Members []calendarFeedEntryMember
+	Members []calendarFeedSignedUpMember
 }
 
-type calendarFeedEntryMember struct {
+type calendarFeedSignedUpMember struct {
 	Label string
 	State string
 }
 
-// CalendarFeedEntries lists the events a feed shows: not deleted, not
+// CalendarFeedSignedUpEvents lists the Discord events a feed shows: not deleted, not
 // cancelled, with a known start no earlier than since, and with at least one
 // member attending, waitlisted or maybe. Ordered by start.
-func (s *Store) CalendarFeedEntries(feed CalendarFeed, since int64) ([]calendarFeedEntry, error) {
+func (s *Store) CalendarFeedSignedUpEvents(feed CalendarFeed, since int64) ([]calendarFeedSignedUpEvent, error) {
 	if len(feed.Members) == 0 {
-		return []calendarFeedEntry{}, nil
+		return []calendarFeedSignedUpEvent{}, nil
 	}
 	labels := map[string]string{}
 	order := map[string]int{}
@@ -282,7 +282,7 @@ func (s *Store) CalendarFeedEntries(feed CalendarFeed, since int64) ([]calendarF
 	var eventIDs []int64
 	membersByEvent := map[int64][]struct {
 		order int
-		calendarFeedEntryMember
+		calendarFeedSignedUpMember
 	}{}
 	for rows.Next() {
 		var eventID int64
@@ -296,40 +296,40 @@ func (s *Store) CalendarFeedEntries(feed CalendarFeed, since int64) ([]calendarF
 		}
 		membersByEvent[eventID] = append(membersByEvent[eventID], struct {
 			order int
-			calendarFeedEntryMember
-		}{order[userID], calendarFeedEntryMember{Label: labels[userID], State: state}})
+			calendarFeedSignedUpMember
+		}{order[userID], calendarFeedSignedUpMember{Label: labels[userID], State: state}})
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	entries := make([]calendarFeedEntry, 0, len(eventIDs))
+	entries := make([]calendarFeedSignedUpEvent, 0, len(eventIDs))
 	for _, eventID := range eventIDs {
 		event, err := s.GetEvent(eventID)
 		if err != nil {
 			return nil, fmt.Errorf("read event %d for calendar feed: %w", eventID, err)
 		}
 		found := membersByEvent[eventID]
-		members := make([]calendarFeedEntryMember, len(feed.Members))
+		members := make([]calendarFeedSignedUpMember, len(feed.Members))
 		present := make([]bool, len(feed.Members))
 		for _, member := range found {
-			members[member.order] = member.calendarFeedEntryMember
+			members[member.order] = member.calendarFeedSignedUpMember
 			present[member.order] = true
 		}
-		inOrder := []calendarFeedEntryMember{}
+		inOrder := []calendarFeedSignedUpMember{}
 		for index, member := range members {
 			if present[index] {
 				inOrder = append(inOrder, member)
 			}
 		}
-		entries = append(entries, calendarFeedEntry{Event: *event, Members: inOrder})
+		entries = append(entries, calendarFeedSignedUpEvent{Event: *event, Members: inOrder})
 	}
 	return entries, nil
 }
 
 // calendarFeedWho says who from the feed is on an event, for the title:
 // "Kat & Slava", "Kat, Slava waitlisted", "Slava maybe".
-func calendarFeedWho(members []calendarFeedEntryMember) string {
+func calendarFeedWho(members []calendarFeedSignedUpMember) string {
 	var attending, others []string
 	for _, member := range members {
 		switch member.State {
@@ -350,7 +350,7 @@ func calendarFeedWho(members []calendarFeedEntryMember) string {
 
 // renderCalendarFeed writes a feed as RFC 5545 iCalendar: CRLF line endings,
 // lines folded at 75 octets, text values escaped, times in UTC.
-func renderCalendarFeed(feed CalendarFeed, entries []calendarFeedEntry, uidDomain, webOrigin string, stamp time.Time) string {
+func renderCalendarFeed(feed CalendarFeed, entries []calendarFeedSignedUpEvent, handEntries []CalendarFeedEntry, uidDomain, webOrigin string, stamp time.Time) string {
 	var b strings.Builder
 	line := func(content string) { writeFoldedLine(&b, content) }
 	line("BEGIN:VCALENDAR")
@@ -403,6 +403,9 @@ func renderCalendarFeed(feed CalendarFeed, entries []calendarFeedEntry, uidDomai
 			line("STATUS:CONFIRMED")
 		}
 		line("END:VEVENT")
+	}
+	for _, entry := range handEntries {
+		renderCalendarFeedEntry(line, entry, uidDomain, stamp)
 	}
 	line("END:VCALENDAR")
 	return b.String()
@@ -515,9 +518,16 @@ func (s *Server) handleCalendarFeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not read the calendar", http.StatusInternalServerError)
 		return
 	}
-	entries, err := s.store.CalendarFeedEntries(feed, time.Now().Add(-calendarFeedPastWindow).Unix())
+	since := time.Now().Add(-calendarFeedPastWindow).Unix()
+	entries, err := s.store.CalendarFeedSignedUpEvents(feed, since)
 	if err != nil {
 		log.Printf("[discord-signup] calendar feed %d: %v", feed.ID, err)
+		http.Error(w, "could not read the calendar", http.StatusInternalServerError)
+		return
+	}
+	handEntries, err := s.store.CalendarFeedEntries(feed.ID, since)
+	if err != nil {
+		log.Printf("[discord-signup] calendar feed %d entries: %v", feed.ID, err)
 		http.Error(w, "could not read the calendar", http.StatusInternalServerError)
 		return
 	}
@@ -530,7 +540,7 @@ func (s *Server) handleCalendarFeed(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	w.Header().Set("X-Robots-Tag", "noindex")
-	_, _ = w.Write([]byte(renderCalendarFeed(feed, entries, uidDomain, s.webOrigin(), time.Now())))
+	_, _ = w.Write([]byte(renderCalendarFeed(feed, entries, handEntries, uidDomain, s.webOrigin(), time.Now())))
 }
 
 func (s *Server) handleListCalendarFeeds(w http.ResponseWriter, r *http.Request) {

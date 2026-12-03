@@ -32,7 +32,7 @@ The roster says who signed up; the `attendance` table says who went, one row per
 
 ## Calendar feeds
 
-`calendarfeeds.go`: a **calendar feed** is a private link, `https://<site>/calendars/<token>.ics`, that a phone or desktop calendar subscribes to. It lists every event any of its members is signed up for (attending, waitlisted or maybe), titled with who from the feed is going, so two people can share one calendar of what either of them joined. The vhost proxies it like the web pages; the token is the only key, kept as a SHA-256 and shown once (`POST /api/calendar-feeds`, `…/{id}/rotate-token`). Which feeds exist on this host, and for whom, is in a note tagged `discord-signup-store`, not here.
+`calendarfeeds.go`: a **calendar feed** is a private link, `https://<site>/calendars/<token>.ics`, that a phone or desktop calendar subscribes to. It lists every event any of its members is signed up for (attending, waitlisted or maybe), titled with who from the feed is going, so two people can share one calendar of what either of them joined. A feed can also carry **hand-added entries** (`calendarfeedentries.go`, table `calendar_feed_entries`, `/api/calendar-feeds/{id}/entries`): events that are no Discord event, timed in an IANA zone and kept in UTC, or all-day, listed beside the signups. The vhost proxies it like the web pages; the token is the only key, kept as a SHA-256 and shown once (`POST /api/calendar-feeds`, `…/{id}/rotate-token`). Which feeds exist on this host, and for whom, is in a note tagged `discord-signup-store`, not here.
 
 ## Roles are a projection
 

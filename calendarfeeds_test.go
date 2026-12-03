@@ -65,7 +65,7 @@ func TestACalendarFeedListsEveryEventItsMembersAreOn(t *testing.T) {
 		t.Fatal("the store keeps something other than the token's SHA-256")
 	}
 
-	entries, err := store.CalendarFeedEntries(feed, time.Now().Add(-calendarFeedPastWindow).Unix())
+	entries, err := store.CalendarFeedSignedUpEvents(feed, time.Now().Add(-calendarFeedPastWindow).Unix())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,8 +121,8 @@ func TestACalendarFeedIsValidICalendar(t *testing.T) {
 	event := Event{ID: 42, Name: "Paint Night: Xmas Theme, with snacks; bring a brush \\ and a really long name that runs past the fold — ✨🎨✨ yes",
 		StartsAt: start.Unix(), Location: "North Carson, Unit 5; ring twice", UpdatedAt: start.Add(-time.Hour).Unix()}
 	feed := CalendarFeed{Name: "Ada & Bo — events"}
-	out := renderCalendarFeed(feed, []calendarFeedEntry{{Event: event, Members: []calendarFeedEntryMember{{"Ada", StateAttending}, {"Bo", StateWaitlisted}}}},
-		"events.example.com", "https://events.example.com", start)
+	out := renderCalendarFeed(feed, []calendarFeedSignedUpEvent{{Event: event, Members: []calendarFeedSignedUpMember{{"Ada", StateAttending}, {"Bo", StateWaitlisted}}}},
+		nil, "events.example.com", "https://events.example.com", start)
 	if strings.Contains(strings.ReplaceAll(out, "\r\n", ""), "\n") {
 		t.Fatal("a bare LF outside CRLF")
 	}
@@ -153,7 +153,7 @@ func TestACalendarFeedIsValidICalendar(t *testing.T) {
 		}
 	}
 	event.EndsAt = start.Add(3 * time.Hour).Unix()
-	out = renderCalendarFeed(feed, []calendarFeedEntry{{Event: event}}, "h", "", start)
+	out = renderCalendarFeed(feed, []calendarFeedSignedUpEvent{{Event: event}}, nil, "h", "", start)
 	if !strings.Contains(out, "DTEND:20261213T053000Z\r\n") {
 		t.Error("a known end was not used")
 	}
