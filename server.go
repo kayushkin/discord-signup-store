@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // Server is the HTTP surface: one public route for Discord's interaction
@@ -18,6 +19,9 @@ import (
 // so the roster-editing routes are unreachable from outside this host. Binding
 // the wildcard would publish the admin API to anything that can route here.
 type Server struct {
+	// calendarFeedReads limits reads of the public calendar feeds per address.
+	calendarFeedReads *calendarFeedLimiter
+
 	store    *Store
 	verifier *InteractionVerifier
 	discord  *DiscordClient
@@ -117,7 +121,7 @@ func (s *Server) DefaultTimezone() string {
 // first run before the bot token is filed in auth-store.
 func NewServer(store *Store, verifier *InteractionVerifier, discord *DiscordClient) *Server {
 	return &Server{store: store, verifier: verifier, discord: discord, syncs: newEventSyncQueue(),
-		tableLocks: map[string]*sync.Mutex{}}
+		tableLocks: map[string]*sync.Mutex{}, calendarFeedReads: newCalendarFeedLimiter(30, time.Minute)}
 }
 
 // inBackground runs work a request does not wait for, counted so
@@ -151,8 +155,14 @@ func (s *Server) WaitForBackgroundWork() { s.background.Wait() }
 func (s *Server) RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("POST /interactions", s.HandleInteraction)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
+	// A calendar feed's link: public, the token in the path is its only key.
+	mux.HandleFunc("GET /calendars/{file}", s.handleCalendarFeed)
 
 	// Machine API — loopback only.
+	mux.HandleFunc("GET /api/calendar-feeds", s.handleListCalendarFeeds)
+	mux.HandleFunc("POST /api/calendar-feeds", s.handleCreateCalendarFeed)
+	mux.HandleFunc("DELETE /api/calendar-feeds/{id}", s.handleDeleteCalendarFeed)
+	mux.HandleFunc("POST /api/calendar-feeds/{id}/rotate-token", s.handleRotateCalendarFeedToken)
 	mux.HandleFunc("GET /api/events", s.handleListEvents)
 	mux.HandleFunc("POST /api/events", s.handleCreateEvent)
 	mux.HandleFunc("GET /api/events/{id}", s.handleGetEvent)

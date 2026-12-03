@@ -979,3 +979,25 @@ CREATE TABLE IF NOT EXISTS presence_changes (
 );
 CREATE INDEX IF NOT EXISTS presence_changes_by_member ON presence_changes (guild_id, discord_user_id, id);
 CREATE INDEX IF NOT EXISTS presence_changes_by_time ON presence_changes (guild_id, observed_at);
+
+-- calendar_feeds: a private calendar link (an .ics feed a phone calendar
+-- subscribes to) that lists every event any of its members is signed up for.
+-- Only the SHA-256 of the link's secret token is kept; the token itself is
+-- shown once, when the feed is made or its token rotated.
+CREATE TABLE IF NOT EXISTS calendar_feeds (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    name             TEXT NOT NULL,
+    token_sha256     TEXT NOT NULL UNIQUE,
+    created_at       INTEGER NOT NULL,
+    token_rotated_at INTEGER NOT NULL
+);
+
+-- calendar_feed_members: whose signups a feed follows, with the label the feed
+-- shows for them ("Kat", "Slava"), in the order given.
+CREATE TABLE IF NOT EXISTS calendar_feed_members (
+    feed_id         INTEGER NOT NULL REFERENCES calendar_feeds(id) ON DELETE CASCADE,
+    discord_user_id TEXT NOT NULL,
+    label           TEXT NOT NULL,
+    position        INTEGER NOT NULL,
+    PRIMARY KEY (feed_id, discord_user_id)
+);

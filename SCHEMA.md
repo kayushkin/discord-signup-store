@@ -587,3 +587,7 @@ boot of every deployment and is a no-op on every boot after.
 ## attendance, attendance_updates
 
 Who went to an event: one row per person per date, only for people who went. `basis` is `roster`, `evidence` or `confirmed`; `evidence` names what shows it; `removed_at` marks a record found wrong. `attendance_updates` keeps each row as it was before a change or removal. See `schema.sql` and `attendance.go`.
+
+## calendar_feeds, calendar_feed_members — private calendar links, new 2026-12-03
+
+`calendar_feeds` is one private calendar link: `name`, `token_sha256` (unique; the token itself is shown once, at creation or rotation, and never stored), `created_at`, `token_rotated_at`. `calendar_feed_members` says whose signups it follows: `feed_id` (cascade), `discord_user_id`, the `label` the feed shows for them, `position`; primary key `(feed_id, discord_user_id)`. The feed is read at `GET /calendars/{token}.ics` and computed from `signups` and `events` on every read (`calendarfeeds.go`); nothing about the events is copied.

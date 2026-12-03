@@ -30,6 +30,10 @@ The roster says who signed up; the `attendance` table says who went, one row per
 
 **`(signed_up_at, id)` is arrival order** — it cannot be recovered from Discord. The waitlist follows it unless an organizer reorders the line on the web page, which ranks everyone in `signups.waitlist_rank`; every "who is next" query orders by `waitlistOrder()` so the page and promotion cannot disagree. There is no `position` column any more: it was a second copy of `signed_up_at` that could disagree with it; older notes still name it. A signup's `state` (`attending`, `waitlisted`, `withdrawn`) is **stored, not derived**, on purpose: it records a decision that was made and told to a person. `signup_updates` and `event_updates` are the append-only histories (the first was once called `transitions`).
 
+## Calendar feeds
+
+`calendarfeeds.go`: a **calendar feed** is a private link, `https://<site>/calendars/<token>.ics`, that a phone or desktop calendar subscribes to. It lists every event any of its members is signed up for (attending, waitlisted or maybe), titled with who from the feed is going, so two people can share one calendar of what either of them joined. The vhost proxies it like the web pages; the token is the only key, kept as a SHA-256 and shown once (`POST /api/calendar-feeds`, `…/{id}/rotate-token`). Which feeds exist on this host, and for whom, is in a note tagged `discord-signup-store`, not here.
+
 ## Roles are a projection
 
 Optional `Attending` and `Waitlisted` roles are written when someone's state changes and **never read back**; the database is the source of truth. The bot's own highest role must sit **above** both in Server Settings → Roles, or every role call is a 403 while the permission looks correctly granted — the most common way this breaks. Role sync needs `MANAGE_ROLES`.
