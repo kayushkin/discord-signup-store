@@ -67,7 +67,7 @@ Environment=HOME=/home/YOUR_USER
 EnvironmentFile=-/home/YOUR_USER/.config/discord-signup-store/env
 
 WorkingDirectory=/home/YOUR_USER/repos/discord-signup-store
-Restart=on-failure
+Restart=always
 RestartSec=5
 
 [Install]
