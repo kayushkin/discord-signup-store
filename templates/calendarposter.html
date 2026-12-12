@@ -15,14 +15,6 @@
 </header>
 <main>
 {{with .Calendar}}
-{{if .Repeating}}
-<section class="cal-month" aria-label="Every week">
-  <div class="cal-band"><h3>Every week</h3></div>
-  <div class="poster-weekly">{{range .Repeating}}
-    <span class="cal-ev ink-{{.Ink}}">{{if .PictureAddress}}<img class="cal-pic" src="{{.PictureAddress}}" alt="" width="1200" height="400">{{end}}<span class="cal-clock">{{.When}}</span><span class="cal-name">{{.Name}}</span></span>{{end}}
-  </div>
-</section>
-{{end}}
 {{template "calendarmonths" .}}
 {{end}}
 <div class="poster-foot"><span>{{if .Calendar.SiteHost}}Join, leave or see who is going at {{.Calendar.SiteHost}}, or with the buttons on each event's post.{{else}}Join or leave with the buttons on each event's post.{{end}}</span><span>Each event sits on the day it starts.</span></div>

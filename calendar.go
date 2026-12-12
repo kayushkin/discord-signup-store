@@ -100,20 +100,6 @@ type calendarMonth struct {
 	DaysWithEvents []calendarDay
 }
 
-// calendarRepeatingEvent is a repeating event as the poster lists it once,
-// rather than on every date.
-type calendarRepeatingEvent struct {
-	EventID int64
-	Name    string
-	// When is "Tuesdays, 5:00 PM".
-	When string
-	Ink  int64
-	// PictureAddress is its picture of who is going on its current date, or "".
-	PictureAddress string
-	// order sorts the list by weekday and then time of day.
-	order int
-}
-
 // calendarView is what the calendar page and the poster draw.
 type calendarView struct {
 	Months   []calendarMonth
@@ -128,10 +114,6 @@ type calendarView struct {
 	ShowingThisMonth                   bool
 	// MonthCount is how many months the page shows, kept on its links.
 	MonthCount int
-	// Repeating are the repeating events listed apart from the grid, which
-	// the poster does so that one-off events are not lost among them. Empty
-	// on the page, which draws every date in the grid.
-	Repeating []calendarRepeatingEvent
 	// GuildName is the poster's server, and SiteHost where its web pages
 	// are, "" when they are off.
 	GuildName, SiteHost string
@@ -253,9 +235,9 @@ func calendarDates(ev Event, defaultZone string, to int64) []int64 {
 
 // buildCalendarView lays events out as `count` months from `first`, in loc.
 // myStates is the viewer's place on each event, nil for the poster. For the
-// poster, which is posted and then read for weeks, repeating events are listed
-// once instead of on every date, canceled events are left out, and no day is
-// marked as today, since that would be wrong by the next morning.
+// poster, which is posted and then read for weeks, canceled events are left
+// out and no day is marked as today, since that would be wrong by the next
+// morning.
 func buildCalendarView(events []Event, myStates map[int64]string, pictures calendarPictures, first time.Time, count int,
 	loc *time.Location, defaultZone string, today time.Time, poster bool) calendarView {
 	end := first.AddDate(0, count, 0)
@@ -272,17 +254,6 @@ func buildCalendarView(events []Event, myStates map[int64]string, pictures calen
 		}
 		// The poster says what is on; a canceled event is not.
 		if poster && ev.Status == StatusCancelled {
-			continue
-		}
-		if poster && ev.RecurrenceRule != "" && (ev.Status == StatusOpen || ev.Status == StatusClosed) {
-			start := time.Unix(ev.StartsAt, 0).In(loc)
-			hour, minute, _ := start.Clock()
-			view.Repeating = append(view.Repeating, calendarRepeatingEvent{
-				EventID: ev.ID, Name: ev.Name, Ink: ev.ID % 4,
-				When:           repeatingWhen(ev.RecurrenceRule, start),
-				PictureAddress: pictures.addressOf(ev.ID),
-				order:          int(start.Weekday())*24*60 + hour*60 + minute,
-			})
 			continue
 		}
 		repeats := ""
@@ -314,7 +285,6 @@ func buildCalendarView(events []Event, myStates map[int64]string, pictures calen
 	for key := range byDate {
 		sort.SliceStable(byDate[key], func(i, j int) bool { return byDate[key][i].StartsAt < byDate[key][j].StartsAt })
 	}
-	sort.SliceStable(view.Repeating, func(i, j int) bool { return view.Repeating[i].order < view.Repeating[j].order })
 
 	todayKey := today.In(loc).Format("2006-01-02")
 	for m := 0; m < count; m++ {
@@ -360,22 +330,6 @@ func calendarZoneLabel(loc *time.Location, inMonth time.Time) string {
 		return abbreviation
 	}
 	return abbreviation + ", " + loc.String()
-}
-
-// repeatingWhen says when a repeating event comes round, from its current
-// date: "Tuesdays, 5:00 PM" for a weekly one, the rule's words otherwise.
-func repeatingWhen(rule string, start time.Time) string {
-	clock := calendarClock(start)
-	parsed, ok := parseRRule(rule)
-	if ok && parsed.freq == "WEEKLY" {
-		day := start.Weekday().String() + "s"
-		if parsed.interval == 2 {
-			day = "Every other " + start.Weekday().String()
-		}
-		return day + ", " + clock
-	}
-	words := describeRepeat(rule)
-	return strings.ToUpper(words[:1]) + words[1:] + ", " + clock
 }
 
 // viewerGuildScope is the servers whose events the home page and the calendar

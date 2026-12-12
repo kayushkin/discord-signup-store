@@ -128,11 +128,10 @@ func TestTheCalendarListsTheLaterDatesOfAWeeklyEvent(t *testing.T) {
 	}
 
 	poster := buildCalendarView([]Event{games, called}, nil, testCalendarPictures, first, 1, pacific, "America/Los_Angeles", today, true)
-	if len(poster.Repeating) != 1 || poster.Repeating[0].When != "Tuesdays, 5:00 PM" || poster.Repeating[0].PictureAddress == "" {
-		t.Fatalf("poster's weekly events = %+v, want board games on Tuesdays at 5:00 PM", poster.Repeating)
-	}
-	if on := entriesOn(poster, "2027-01-12"); len(on) != 0 {
-		t.Errorf("the poster repeats the weekly event in the grid: %+v", on)
+	for _, date := range []string{"2027-01-05", "2027-01-12", "2027-01-19", "2027-01-26"} {
+		if on := entriesOn(poster, date); len(on) != 1 || on[0].Name != "Board games" {
+			t.Errorf("the poster on %s = %+v, want board games in the grid like every other event", date, on)
+		}
 	}
 	if on := entriesOn(poster, "2027-01-09"); len(on) != 0 {
 		t.Errorf("the poster shows a canceled event: %+v", on)

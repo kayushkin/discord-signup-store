@@ -918,8 +918,7 @@ main:has(> .cal-bar){max-width:1180px}
   .cal-bar h2{font-size:22px;flex:1 1 auto;margin:0}
 }
 /* The poster: the calendar as a picture for Discord, printed at a fixed
-   width with the site's masthead, the months below it and the weekly events
-   listed once. */
+   width with the site's masthead and the months below it. */
 body.poster{width:1200px}
 body.poster::after{position:absolute}
 body.poster main{max-width:none;padding:26px 28px 18px}
@@ -936,9 +935,9 @@ body.poster .cal-day{min-height:118px;padding:5px 6px 7px}
 body.poster .cal-num{font-size:17px;min-width:28px;height:28px}
 body.poster .cal-ev{font-size:14.5px;line-height:1.22;padding:3px 6px 4px 7px;margin-top:5px}
 body.poster .cal-ev .cal-clock{font-size:12px}
-.poster-weekly{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px 14px 14px;align-items:end}
-.poster-weekly .cal-ev{margin:0;font-size:15px;padding:4px 10px 5px 10px}
-.poster-weekly .cal-pic{width:calc(100% + 19px);margin:-4px -10px 5px -10px;aspect-ratio:2/1}
+/* The poster has no legend, so a later date of a weekly event is printed
+   like any other event rather than outlined. */
+body.poster .cal-ev.later{border-style:solid;background:#fffaf0;box-shadow:1.5px 1.5px 0 var(--ink)}
 body.poster .cal-pic{margin:-3px -6px 5px -7px;width:calc(100% + 13px)}
 .poster-foot{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);font-weight:700;padding:0 2px}
 </style>{{end}}
