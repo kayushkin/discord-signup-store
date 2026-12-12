@@ -58,7 +58,8 @@ func (s *Server) viewableGuilds(session *WebSession) ([]Guild, error) {
 	return out, nil
 }
 
-// handleWebSetHomeServer saves the filter and goes back to the home page.
+// handleWebSetHomeServer saves the filter and goes back to the page it was
+// set on: the form's `next`, a path on this site, or the home page.
 func (s *Server) handleWebSetHomeServer(w http.ResponseWriter, r *http.Request) {
 	session := s.requireSession(w, r)
 	if session == nil {
@@ -75,9 +76,21 @@ func (s *Server) handleWebSetHomeServer(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	back := homeFilterReturnPath(r.FormValue("next"))
 	if err := s.store.SetHomeGuild(session.DiscordUserID, guildID); err != nil {
 		http.Redirect(w, r, "/?"+noticeQuery("Could not save the filter: "+err.Error()), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// homeFilterReturnPath is where the filter form goes back to: a path on this
+// site, so the form cannot be made to send someone elsewhere ("//host" and
+// "/\host" are other sites to a browser), or the home page when none is
+// given.
+func homeFilterReturnPath(next string) string {
+	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+		return "/"
+	}
+	return next
 }

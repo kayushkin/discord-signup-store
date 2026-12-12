@@ -1,0 +1,30 @@
+{{/* The calendar poster: one server's months as a page made to be printed
+     to a picture and posted in Discord. Its own page rather than the layout,
+     because it has no session, no buttons and a fixed width. */}}
+{{define "calendar-poster"}}<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>{{.Calendar.GuildName}} · Calendar</title>
+{{template "styles"}}</head><body class="poster">
+<header>
+  <img class="mascot" src="{{.Mascot.Small}}" alt="" width="64" height="64">
+  <h1>Events</h1>
+  <span class="kana" aria-hidden="true">イベント</span>
+  <span class="spacer"></span>
+  <span class="meta poster-where"><strong>{{.Calendar.GuildName}}</strong>{{if .Calendar.SiteHost}}<span>Sign up at {{.Calendar.SiteHost}}</span>{{end}}</span>
+</header>
+<main>
+{{with .Calendar}}
+{{if .Repeating}}
+<section class="cal-month" aria-label="Every week">
+  <div class="cal-band"><h3>Every week</h3></div>
+  <div class="poster-weekly">{{range .Repeating}}
+    <span class="cal-ev ink-{{.Ink}}"><span class="cal-clock">{{.When}}</span><span class="cal-name">{{.Name}}</span></span>{{end}}
+  </div>
+</section>
+{{end}}
+{{template "calendarmonths" .}}
+{{end}}
+<div class="poster-foot"><span>{{if .Calendar.SiteHost}}Join, leave or see who is going at {{.Calendar.SiteHost}}, or with the buttons on each event's post.{{else}}Join or leave with the buttons on each event's post.{{end}}</span><span>Each event sits on the day it starts.</span></div>
+</main>
+</body></html>{{end}}

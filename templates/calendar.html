@@ -1,0 +1,59 @@
+{{/* One event's date on the calendar, as a chip that opens the event. */}}
+{{define "calendarentry"}}<a class="cal-ev ink-{{.Ink}}{{if eq .MyState "attending"}} going{{else if eq .MyState "waitlisted"}} waiting{{else if eq .MyState "maybe"}} maybe{{end}}{{if .LaterDate}} later{{end}}{{if eq .Status "cancelled"}} cancelled{{else if eq .Status "completed"}} completed{{end}}" href="/events/{{.EventID}}"
+  title="{{.Name}}{{if .Location}} · {{.Location}}{{end}}{{if .Repeats}} · repeats {{.Repeats}}{{end}}{{if .LaterDate}} · a later date: signups open once the date before it ends{{else if eq .Status "cancelled"}} · canceled{{else if .Going}} · {{.Going}}{{if .Capacity}}/{{.Capacity}}{{end}} going{{if .Waiting}}, {{.Waiting}} waiting{{end}}{{end}}">
+  <span class="cal-clock">{{.Clock}}{{if .Repeats}} · 🔁{{end}}</span>
+  <span class="cal-name">{{.Name}}</span>
+</a>{{end}}
+
+{{/* The months of a calendarView: each a ruled grid, and for a narrow
+     screen a list of the days that have events. */}}
+{{define "calendarmonths"}}{{$view := .}}
+{{range .Months}}
+<section class="cal-month" aria-label="{{.Title}}">
+  <div class="cal-band"><h3>{{.Title}}</h3><span class="cal-zone">Times in {{$view.ZoneLabel}}</span></div>
+  <div class="cal-grid">
+    <div class="cal-weekdays" aria-hidden="true">{{range $view.Weekdays}}<span>{{.}}</span>{{end}}</div>
+    {{range .Weeks}}<div class="cal-week">{{range .}}
+      <div class="cal-day{{if not .InMonth}} out{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}">
+        <span class="cal-num"{{if .Today}} title="Today"{{end}}>{{.Day}}</span>
+        {{range .Entries}}{{template "calendarentry" .}}{{end}}
+      </div>{{end}}
+    </div>{{end}}
+  </div>
+  <div class="cal-list">
+    {{range .DaysWithEvents}}
+    <div class="cal-list-day{{if .Today}} today{{end}}{{if .Past}} past{{end}}">
+      <span class="datebox"><span class="db-dow">{{.Weekday}}</span><span class="db-day">{{.Day}}</span><span class="db-mon">{{.MonthShort}}</span></span>
+      <div class="cal-list-entries">{{range .Entries}}{{template "calendarentry" .}}{{end}}</div>
+    </div>
+    {{else}}<p class="empty cal-empty">Nothing on this month.</p>{{end}}
+  </div>
+</section>
+{{end}}{{end}}
+
+{{define "content"}}{{with .Calendar}}
+<div class="cal-bar">
+  <a class="btn ghost cal-arrow" href="{{calendarQuery .PreviousKey .MonthCount}}">‹ {{.PreviousTitle}}</a>
+  <a class="btn ghost cal-arrow" href="{{calendarQuery .NextKey .MonthCount}}">{{.NextTitle}} ›</a>
+  {{if not .ShowingThisMonth}}<a class="btn" href="{{calendarQuery .ThisMonthKey .MonthCount}}">This month</a>{{end}}
+  <a class="btn ghost" href="/">List</a>
+  {{if gt (len $.HomeGuildChoices) 1}}
+  <form method="post" action="/preferences/home-server" class="row home-filter" style="margin:0">
+    <input type="hidden" name="next" value="{{calendarQuery (index .Months 0).Key .MonthCount}}">
+    <label for="home-server" class="meta" style="margin:0">Show</label>
+    <select id="home-server" name="guild_id" onchange="this.form.submit()">
+      <option value="">every server</option>
+      {{range $.HomeGuildChoices}}<option value="{{.ID}}"{{if eq .ID $.HomeGuildID}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <noscript><button class="ghost">Show</button></noscript>
+  </form>
+  {{end}}
+</div>
+{{template "calendarmonths" .}}
+<div class="cal-legend">
+  <span><span class="cal-ev ink-1 going"></span>you're going</span>
+  <span><span class="cal-ev ink-1 waiting"></span>you're waiting</span>
+  <span><span class="cal-ev ink-1 later"></span>a later date of a repeating event</span>
+  <span>An event sits on the day it starts.</span>
+</div>
+{{end}}{{end}}

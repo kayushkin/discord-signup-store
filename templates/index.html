@@ -51,6 +51,7 @@
 {{else}}
   <div class="row" style="margin-bottom:18px">
     <a class="btn" href="/events/new">New event</a>
+    <a class="btn ghost" href="/calendar">Calendar</a>
     {{if .MayName}}<a class="btn ghost" href="/names">Names</a>{{end}}
     <a class="btn ghost" href="/avatar">{{if .ViewerHasAvatar}}Your avatar{{else}}Add an avatar{{end}}</a>
     {{if .MascotGuilds}}<a class="btn ghost" href="/mascot{{if .HomeGuildID}}?guild_id={{.HomeGuildID}}{{end}}">Server mascot</a>{{end}}

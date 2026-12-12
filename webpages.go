@@ -159,6 +159,9 @@ type pageData struct {
 	// MascotGuildID, the page's event, or the viewer's home server.
 	Mascot        mascotView
 	MascotGuildID string
+	// Calendar is the calendar page's months, or the poster's.
+	Calendar *calendarView
+
 	// MascotPage is the mascot page's server, drawings and choices, and
 	// MascotGuilds the servers whose mascot the viewer may set.
 	MascotPage   *mascotPage
@@ -226,6 +229,8 @@ var templates = template.Must(template.New("").Funcs(template.FuncMap{
 	// panel, by its id, so neighboring cards differ and one card never
 	// changes color.
 	"inkOf": func(id int64) int64 { return id % 4 },
+	// calendarQuery is the calendar page's address for a month.
+	"calendarQuery": calendarQuery,
 	// toggleSubject is what the Open/Close button opens or closes: the
 	// waitlist, on a full event that has one, or signups.
 	"toggleSubject": closeToggleSubject,
@@ -326,31 +331,13 @@ func (s *Server) handleWebIndex(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "index.html", data)
 		return
 	}
-	guildIDs := map[string]bool{}
-	for guildID := range session.GuildPermissions {
-		guildIDs[guildID] = true
-	}
-	// A site admin sees every server the bot is in, member or not.
-	if admin, err := s.store.IsSiteAdmin(session.DiscordUserID); err != nil {
-		data.Error = err.Error()
-	} else if admin {
-		botGuilds, err := s.store.BotGuilds()
-		if err != nil {
-			data.Error = err.Error()
-		}
-		for _, g := range botGuilds {
-			guildIDs[g.ID] = true
-		}
-	}
-	// The saved filter narrows to one server, if it is still one they may see.
-	home, err := s.store.HomeGuildOf(session.DiscordUserID)
+	// Every server they are in, or every one the bot is in for a site
+	// admin, narrowed by the saved filter.
+	guildIDs, homeGuildID, err := s.viewerGuildScope(session)
 	if err != nil {
 		data.Error = err.Error()
 	}
-	if home != "" && guildIDs[home] {
-		guildIDs = map[string]bool{home: true}
-		data.HomeGuildID = home
-	}
+	data.HomeGuildID = homeGuildID
 	if choices, err := s.viewableGuilds(session); err != nil {
 		log.Printf("[discord-signup] home page server choices for %s: %v", session.DiscordUserID, err)
 	} else {

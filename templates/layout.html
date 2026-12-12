@@ -1,17 +1,5 @@
-{{define "pin"}}<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M10 18s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="8" r="2.2" fill="currentColor"/></svg>{{end}}
-{{define "cross"}}<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{{end}}
-{{define "regular"}}<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M15.5 8A6 6 0 0 0 4.6 6.2M4.5 12a6 6 0 0 0 10.9 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4 2.8v3.6h3.6M16 17.2v-3.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
-{{define "sortswitch"}}<div class="sort-switch" role="group" aria-label="Order people by"><button type="button" class="btn-sm ghost" data-sort-mode="signup" aria-pressed="true">Signup order</button><button type="button" class="btn-sm ghost" data-sort-mode="az" aria-pressed="false">A–Z</button></div>{{end}}
-{{define "layout"}}<!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.Title}} · Events</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/art/maleeha-icon-32.png">
-<link rel="apple-touch-icon" href="/art/maleeha-icon-180.png">
-<link rel="preload" href="/fonts/ZenKakuGothicNew-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/ZenKakuGothicNew-Bold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/DelaGothicOne-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<style>
+{{/* The site's one stylesheet, shared by the layout and the calendar poster. */}}
+{{define "styles"}}<style>
 /* The fonts are served from here, cut down to the characters the pages use by
    fonts/subset.sh: Google's stylesheet for them was 146 KB of Japanese
    subsets and held up the first paint by a round trip to another site.
@@ -858,7 +846,106 @@ button.menu-item.danger{color:var(--bad)}
   details.side-fold>summary{pointer-events:none}
   details.side-fold>summary::before{display:none}
 }
-</style></head><body>
+/* The calendar: each month a printed sheet, its name on an ink band, the
+   days ruled like a wall calendar. An event is a chip in its card's spot ink;
+   the viewer's own are filled — teal going, mustard waiting — and the later
+   dates of a repeating event are only outlined, having no roster yet. On a
+   narrow screen the grid gives way to a list of the days that have events. */
+.cal-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.cal-bar h2{margin:0 6px;font-size:28px;line-height:1.2;text-shadow:2px 2px 0 color-mix(in srgb,var(--accent) 70%,transparent)}
+.cal-bar .home-filter{margin-left:auto!important}
+.cal-arrow{padding:6px 12px}
+.cal-month{background:var(--paper-light);border:2.5px solid var(--ink);border-radius:3px;box-shadow:var(--shadow);
+  margin-bottom:22px;overflow:hidden}
+.cal-band{display:flex;align-items:baseline;gap:12px;padding:8px 14px 7px;color:var(--paper-light);border-bottom:2.5px solid var(--ink);
+  background:radial-gradient(circle,#f8efd81c 1.2px,transparent 1.7px) 0 0/6px 6px,var(--ink)}
+.cal-band h3{margin:0;font-size:20px;letter-spacing:1px;text-transform:uppercase}
+.cal-band .cal-zone{margin-left:auto;font-size:12px;color:var(--paper-deep);font-weight:700;letter-spacing:.5px}
+.cal-weekdays,.cal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-weekdays span{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:1.5px;text-align:left;
+  padding:5px 7px 4px;border-bottom:2px solid var(--ink);background:var(--paper-deep)}
+.cal-weekdays span:first-child,.cal-weekdays span:last-child{color:var(--accent)}
+.cal-week:not(:last-child) .cal-day{border-bottom:1.5px solid var(--rule)}
+.cal-day{min-height:108px;padding:4px 5px 6px;border-right:1.5px solid var(--rule);min-width:0}
+.cal-day:last-child{border-right:0}
+.cal-day.out{background:color-mix(in srgb,var(--paper-deep) 45%,transparent)}
+.cal-day.out .cal-num{color:color-mix(in srgb,var(--dim) 55%,transparent)}
+.cal-day.past:not(.out) .cal-num{color:var(--dim)}
+.cal-num{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 4px;
+  font-family:var(--display);font-size:14px;line-height:1}
+.cal-day.today{background:color-mix(in srgb,var(--warn) 16%,var(--paper-light))}
+.cal-day.today .cal-num{background:var(--accent);color:var(--paper-light);border:2px solid var(--ink);border-radius:50%;
+  box-shadow:2px 2px 0 var(--ink)}
+.cal-ev{position:relative;display:block;margin-top:4px;padding:2px 5px 3px 6px;font-size:12px;line-height:1.25;
+  color:var(--ink);background:#fffaf0;border:1.5px solid var(--ink);border-left:5px solid var(--c);border-radius:2px;
+  box-shadow:1.5px 1.5px 0 var(--ink);text-decoration:none;font-weight:500;overflow-wrap:anywhere;
+  transition:transform .08s,box-shadow .08s}
+a.cal-ev:hover{text-decoration:none;transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--accent)}
+.cal-ev .cal-clock{display:block;font-size:10.5px;font-weight:900;letter-spacing:.4px;text-transform:uppercase;color:var(--dim)}
+.cal-ev .cal-name{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cal-ev .cal-count{font-size:10.5px;font-weight:700;color:var(--dim);white-space:nowrap}
+.cal-ev.going{background:var(--ok);color:var(--paper-light)}
+.cal-ev.waiting{background:var(--warn)}
+.cal-ev.going .cal-clock,.cal-ev.going .cal-count{color:var(--paper-deep)}
+.cal-ev.waiting .cal-clock,.cal-ev.waiting .cal-count{color:var(--ink)}
+.cal-ev.later{background:transparent;border-style:dashed;box-shadow:none}
+.cal-ev.cancelled .cal-name{text-decoration:line-through;text-decoration-thickness:2px}
+.cal-ev.cancelled,.cal-ev.completed{opacity:.6;filter:sepia(.4) saturate(.7);box-shadow:none}
+.cal-legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12px;color:var(--dim);margin:-8px 0 22px}
+.cal-legend .cal-ev{display:inline-block;margin:0 4px 0 0;padding:0 6px;vertical-align:middle;width:22px;height:14px}
+.cal-list{display:none}
+.cal-list-day{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-bottom:1.5px solid var(--rule)}
+.cal-list-day:last-child{border-bottom:0}
+.cal-list-day .datebox{width:50px;padding:4px 0}
+.cal-list-day .db-day{font-size:20px}
+.cal-list-day.today .datebox{background:var(--accent);box-shadow:3px 3px 0 var(--ink)}
+.cal-list-day.today .db-dow{color:var(--paper-light)}
+.cal-list-entries{flex:1;min-width:0}
+.cal-list-entries .cal-ev{margin:0 0 6px;font-size:14px;padding:4px 8px 5px 9px}
+.cal-list-entries .cal-ev .cal-clock{font-size:11px}
+.cal-empty{padding:14px 16px;margin:0}
+@media (max-width:640px){
+  .cal-grid{display:none}
+  .cal-list{display:block}
+  .cal-bar h2{font-size:22px;flex:1 1 auto;margin:0}
+}
+/* The poster: the calendar as a picture for Discord, printed at a fixed
+   width with the site's masthead, the months below it and the weekly events
+   listed once. */
+body.poster{width:1200px}
+body.poster::after{position:absolute}
+body.poster main{max-width:none;padding:26px 28px 18px}
+body.poster header{padding:18px 28px}
+body.poster header h1{font-size:44px}
+body.poster .poster-where{text-align:right;line-height:1.25}
+body.poster .poster-where strong{display:block;font-family:var(--display);font-weight:400;font-size:20px;text-shadow:2px 2px 0 var(--ink)}
+body.poster .poster-where span{font-size:14px;font-weight:700;color:var(--ink);background:var(--paper-light);border:2px solid var(--ink);
+  padding:1px 8px;border-radius:2px;display:inline-block;margin-top:5px}
+body.poster .cal-band h3{font-size:26px}
+body.poster .cal-band .cal-zone{font-size:14px}
+body.poster .cal-weekdays span{font-size:13px;padding:6px 9px 5px}
+body.poster .cal-day{min-height:118px;padding:5px 6px 7px}
+body.poster .cal-num{font-size:17px;min-width:28px;height:28px}
+body.poster .cal-ev{font-size:14.5px;line-height:1.22;padding:3px 6px 4px 7px;margin-top:5px}
+body.poster .cal-ev .cal-clock{font-size:12px}
+.poster-weekly{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;padding:12px 14px 14px}
+.poster-weekly .cal-ev{margin:0;font-size:15px;padding:4px 10px 5px 10px}
+.poster-foot{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);font-weight:700;padding:0 2px}
+</style>{{end}}
+{{define "pin"}}<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M10 18s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="8" r="2.2" fill="currentColor"/></svg>{{end}}
+{{define "cross"}}<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{{end}}
+{{define "regular"}}<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M15.5 8A6 6 0 0 0 4.6 6.2M4.5 12a6 6 0 0 0 10.9 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4 2.8v3.6h3.6M16 17.2v-3.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
+{{define "sortswitch"}}<div class="sort-switch" role="group" aria-label="Order people by"><button type="button" class="btn-sm ghost" data-sort-mode="signup" aria-pressed="true">Signup order</button><button type="button" class="btn-sm ghost" data-sort-mode="az" aria-pressed="false">A–Z</button></div>{{end}}
+{{define "layout"}}<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · Events</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/art/maleeha-icon-32.png">
+<link rel="apple-touch-icon" href="/art/maleeha-icon-180.png">
+<link rel="preload" href="/fonts/ZenKakuGothicNew-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ZenKakuGothicNew-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/DelaGothicOne-Regular.woff2" as="font" type="font/woff2" crossorigin>
+{{template "styles"}}</head><body>
 <header>
   <button type="button" class="mascot-link" id="mascot" data-guild="{{.Mascot.GuildID}}" aria-hidden="true" tabindex="-1" title="Poke"><img class="mascot" src="{{.Mascot.Small}}" alt="" width="64" height="64"></button>
   <h1><a href="/">Events</a></h1>
