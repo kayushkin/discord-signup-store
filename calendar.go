@@ -61,6 +61,10 @@ type calendarEntry struct {
 	// MyState is the viewer's place on the current date, "" when not on it.
 	MyState                  string
 	Going, Capacity, Waiting int
+	// PictureAddress is the event's picture of who is going, the one its home
+	// page card shows, or "" when it has none. Only the current date has one:
+	// the picture is of that date's roster.
+	PictureAddress string
 }
 
 // calendarDay is one square of a month grid.
@@ -77,7 +81,14 @@ type calendarDay struct {
 	Today   bool
 	Past    bool
 	Entries []calendarEntry
+	// Roomy is whether the day's square has room to show its events'
+	// pictures: two entries or fewer.
+	Roomy bool
 }
+
+// calendarRoomyDayMaximumEntries is the most entries a day's square shows
+// pictures with; a busier day shows its chips alone.
+const calendarRoomyDayMaximumEntries = 2
 
 // calendarMonth is one month as weeks of seven days, Sunday first.
 type calendarMonth struct {
@@ -97,6 +108,8 @@ type calendarRepeatingEvent struct {
 	// When is "Tuesdays, 5:00 PM".
 	When string
 	Ink  int64
+	// PictureAddress is its picture of who is going on its current date, or "".
+	PictureAddress string
 	// order sorts the list by weekday and then time of day.
 	order int
 }
@@ -122,6 +135,34 @@ type calendarView struct {
 	// GuildName is the poster's server, and SiteHost where its web pages
 	// are, "" when they are off.
 	GuildName, SiteHost string
+}
+
+// calendarPictures is where the calendar finds each event's picture of who
+// is going: the signature of the print to show, by event, and the address
+// that serves it.
+type calendarPictures struct {
+	Signatures map[int64]string
+	Address    func(eventID int64, signature string) string
+}
+
+func (p calendarPictures) addressOf(eventID int64) string {
+	signature, ok := p.Signatures[eventID]
+	if !ok {
+		return ""
+	}
+	return p.Address(eventID, signature)
+}
+
+// webPictureAddress is the address the web pages load an event's picture
+// from, behind the viewer's login.
+func webPictureAddress(eventID int64, signature string) string {
+	return fmt.Sprintf("/events/%d/picture.webp?v=%s", eventID, url.QueryEscape(signature))
+}
+
+// machinePictureAddress is the address on this host's loopback the poster's
+// renderer loads an event's picture from.
+func machinePictureAddress(eventID int64, signature string) string {
+	return fmt.Sprintf("/api/events/%d/picture.webp?v=%s", eventID, url.QueryEscape(signature))
 }
 
 // EventsForCalendar is every event of the given servers that starts in
@@ -215,7 +256,7 @@ func calendarDates(ev Event, defaultZone string, to int64) []int64 {
 // poster, which is posted and then read for weeks, repeating events are listed
 // once instead of on every date, canceled events are left out, and no day is
 // marked as today, since that would be wrong by the next morning.
-func buildCalendarView(events []Event, myStates map[int64]string, first time.Time, count int,
+func buildCalendarView(events []Event, myStates map[int64]string, pictures calendarPictures, first time.Time, count int,
 	loc *time.Location, defaultZone string, today time.Time, poster bool) calendarView {
 	end := first.AddDate(0, count, 0)
 	view := calendarView{
@@ -238,8 +279,9 @@ func buildCalendarView(events []Event, myStates map[int64]string, first time.Tim
 			hour, minute, _ := start.Clock()
 			view.Repeating = append(view.Repeating, calendarRepeatingEvent{
 				EventID: ev.ID, Name: ev.Name, Ink: ev.ID % 4,
-				When:  repeatingWhen(ev.RecurrenceRule, start),
-				order: int(start.Weekday())*24*60 + hour*60 + minute,
+				When:           repeatingWhen(ev.RecurrenceRule, start),
+				PictureAddress: pictures.addressOf(ev.ID),
+				order:          int(start.Weekday())*24*60 + hour*60 + minute,
 			})
 			continue
 		}
@@ -260,6 +302,7 @@ func buildCalendarView(events []Event, myStates map[int64]string, first time.Tim
 			if !entry.LaterDate {
 				entry.MyState = myStates[ev.ID]
 				entry.Going, entry.Capacity, entry.Waiting = ev.AttendingCount, ev.Capacity, ev.WaitlistCount
+				entry.PictureAddress = pictures.addressOf(ev.ID)
 			} else {
 				// A later date takes signups only once the one before it ends.
 				entry.Status = StatusOpen
@@ -289,6 +332,7 @@ func buildCalendarView(events []Event, myStates map[int64]string, first time.Tim
 				}
 				if week[i].InMonth {
 					week[i].Entries = byDate[key]
+					week[i].Roomy = len(week[i].Entries) <= calendarRoomyDayMaximumEntries
 					if len(week[i].Entries) > 0 {
 						month.DaysWithEvents = append(month.DaysWithEvents, week[i])
 					}
@@ -417,7 +461,12 @@ func (s *Server) handleWebCalendar(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		data.Error = strings.TrimSpace(data.Error + " Could not read which events you are on: " + err.Error())
 	}
-	view := buildCalendarView(events, myStates, first, count, loc, s.DefaultTimezone(), today, false)
+	signatures, err := s.store.currentEventPictures(events)
+	if err != nil {
+		data.Error = strings.TrimSpace(data.Error + " Could not read the pictures of who is going: " + err.Error())
+	}
+	view := buildCalendarView(events, myStates, calendarPictures{Signatures: signatures, Address: webPictureAddress},
+		first, count, loc, s.DefaultTimezone(), today, false)
 	previous, next := first.AddDate(0, -1, 0), first.AddDate(0, 1, 0)
 	view.PreviousKey, view.PreviousTitle = previous.Format("2006-01"), previous.Format("January")
 	view.NextKey, view.NextTitle = next.Format("2006-01"), next.Format("January")
@@ -475,7 +524,13 @@ func (s *Server) handleCalendarPoster(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	view := buildCalendarView(events, nil, first, count, loc, s.DefaultTimezone(), today, true)
+	signatures, err := s.store.currentEventPictures(events)
+	if err != nil {
+		http.Error(w, "could not read the pictures of who is going: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	view := buildCalendarView(events, nil, calendarPictures{Signatures: signatures, Address: machinePictureAddress},
+		first, count, loc, s.DefaultTimezone(), today, true)
 	view.GuildName = guild.Name
 	view.SiteHost = strings.TrimPrefix(strings.TrimPrefix(s.webOrigin(), "https://"), "http://")
 	data := pageData{Title: "Calendar", Calendar: &view, MascotGuildID: guildID}
@@ -505,4 +560,42 @@ func calendarQuery(month string, count int) template.URL {
 		query.Set("months", strconv.Itoa(count))
 	}
 	return template.URL("/calendar?" + query.Encode())
+}
+
+// handleEventPictureForMachines serves an event's picture of who is going on
+// this host's loopback, for the poster's renderer, which has no login: the
+// print ?v= names, or the one printed last. A 404 for an event with pictures
+// switched off. Under /api/, so the public site never serves it.
+func (s *Server) handleEventPictureForMachines(w http.ResponseWriter, r *http.Request) {
+	eventID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ev, err := s.store.GetEvent(eventID)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if ev.PicturesDisabled {
+		http.NotFound(w, r)
+		return
+	}
+	image, err := s.store.EventPicture(eventID, r.URL.Query().Get("v"))
+	if errors.Is(err, ErrNotFound) {
+		image, err = s.store.EventPicture(eventID, "")
+	}
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeWebPImage(w, image, "no-store")
 }

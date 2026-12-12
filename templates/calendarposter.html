@@ -19,7 +19,7 @@
 <section class="cal-month" aria-label="Every week">
   <div class="cal-band"><h3>Every week</h3></div>
   <div class="poster-weekly">{{range .Repeating}}
-    <span class="cal-ev ink-{{.Ink}}"><span class="cal-clock">{{.When}}</span><span class="cal-name">{{.Name}}</span></span>{{end}}
+    <span class="cal-ev ink-{{.Ink}}">{{if .PictureAddress}}<img class="cal-pic" src="{{.PictureAddress}}" alt="" width="1200" height="400">{{end}}<span class="cal-clock">{{.When}}</span><span class="cal-name">{{.Name}}</span></span>{{end}}
   </div>
 </section>
 {{end}}

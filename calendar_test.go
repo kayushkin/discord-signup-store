@@ -1,11 +1,45 @@
 package discordsignup
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
+
+// testCalendarPictures has a picture for event 32 only.
+var testCalendarPictures = calendarPictures{
+	Signatures: map[int64]string{32: "sig"},
+	Address:    webPictureAddress,
+}
+
+// paintTestPicture gives an event a picture of who is going, the way the
+// painter does: an avatar for someone going, a scene, then the print.
+func paintTestPicture(t *testing.T, mux http.Handler, store *Store, ev *Event, personGoing string) {
+	t.Helper()
+	if _, err := store.SetAvatarByOperator(personGoing, newAvatarDrawing{Format: AvatarFormatPortrait, Code: "const DRAWING = {}", ImageWebP: testWebP}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	var due struct {
+		Pictures []eventPictureDue `json:"pictures"`
+	}
+	json.Unmarshal(callAPI(mux, http.MethodGet, "/api/event-pictures/due", "").Body.Bytes(), &due)
+	if len(due.Pictures) != 1 {
+		t.Fatalf("pictures due = %+v", due.Pictures)
+	}
+	scene, _ := json.Marshal(map[string]string{"details_signature": due.Pictures[0].DetailsSignature, "scene_code": "const SCENE = {}"})
+	rec := callAPI(mux, http.MethodPut, fmt.Sprintf("/api/events/%d/scene", ev.ID), string(scene))
+	var saved struct {
+		Signature string `json:"signature"`
+	}
+	json.Unmarshal(rec.Body.Bytes(), &saved)
+	print, _ := json.Marshal(map[string]any{"signature": saved.Signature, "image_webp": testWebP})
+	if rec := callAPI(mux, http.MethodPut, fmt.Sprintf("/api/events/%d/picture", ev.ID), string(print)); rec.Code != http.StatusNoContent {
+		t.Fatalf("save picture = %d %s", rec.Code, rec.Body.String())
+	}
+}
 
 func entriesOn(view calendarView, date string) []calendarEntry {
 	for _, month := range view.Months {
@@ -28,7 +62,7 @@ func TestTheCalendarPutsAnEveningOnItsOwnDay(t *testing.T) {
 	newYears := Event{ID: 7, Name: "New year party", Status: StatusOpen, Timezone: "America/Los_Angeles",
 		StartsAt: time.Date(2027, 1, 2, 4, 0, 0, 0, time.UTC).Unix(), AttendingCount: 3, Capacity: 10}
 	first := time.Date(2027, 1, 1, 0, 0, 0, 0, pacific)
-	view := buildCalendarView([]Event{newYears}, map[int64]string{7: StateAttending}, first, 1, pacific,
+	view := buildCalendarView([]Event{newYears}, map[int64]string{7: StateAttending}, calendarPictures{}, first, 1, pacific,
 		"America/Los_Angeles", time.Date(2026, 12, 11, 12, 0, 0, 0, pacific), false)
 
 	on := entriesOn(view, "2027-01-01")
@@ -63,7 +97,7 @@ func TestTheCalendarListsTheLaterDatesOfAWeeklyEvent(t *testing.T) {
 		StartsAt: time.Date(2027, 1, 9, 12, 0, 0, 0, pacific).Unix()}
 	first := time.Date(2027, 1, 1, 0, 0, 0, 0, pacific)
 	today := time.Date(2027, 1, 3, 9, 0, 0, 0, pacific)
-	view := buildCalendarView([]Event{games, called}, map[int64]string{32: StateWaitlisted}, first, 1, pacific,
+	view := buildCalendarView([]Event{games, called}, map[int64]string{32: StateWaitlisted}, testCalendarPictures, first, 1, pacific,
 		"America/Los_Angeles", today, false)
 
 	for _, date := range []string{"2027-01-05", "2027-01-12", "2027-01-19", "2027-01-26"} {
@@ -79,8 +113,12 @@ func TestTheCalendarListsTheLaterDatesOfAWeeklyEvent(t *testing.T) {
 			t.Errorf("%s carries the current date's roster: %+v", date, on[0])
 		}
 	}
-	if on := entriesOn(view, "2027-01-05"); on[0].MyState != StateWaitlisted || on[0].Going != 4 {
-		t.Errorf("the current date = %+v, want the viewer waiting and 4 going", on[0])
+	if on := entriesOn(view, "2027-01-05"); on[0].MyState != StateWaitlisted || on[0].Going != 4 ||
+		on[0].PictureAddress != "/events/32/picture.webp?v=sig" {
+		t.Errorf("the current date = %+v, want the viewer waiting, 4 going and the picture", on[0])
+	}
+	if on := entriesOn(view, "2027-01-12"); on[0].PictureAddress != "" {
+		t.Errorf("a later date shows the current date's picture of who is going: %+v", on[0])
 	}
 	if on := entriesOn(view, "2027-01-09"); len(on) != 1 || on[0].Status != StatusCancelled {
 		t.Errorf("the page leaves out the canceled event: %+v", on)
@@ -89,8 +127,8 @@ func TestTheCalendarListsTheLaterDatesOfAWeeklyEvent(t *testing.T) {
 		t.Errorf("3 January is not marked as today")
 	}
 
-	poster := buildCalendarView([]Event{games, called}, nil, first, 1, pacific, "America/Los_Angeles", today, true)
-	if len(poster.Repeating) != 1 || poster.Repeating[0].When != "Tuesdays, 5:00 PM" {
+	poster := buildCalendarView([]Event{games, called}, nil, testCalendarPictures, first, 1, pacific, "America/Los_Angeles", today, true)
+	if len(poster.Repeating) != 1 || poster.Repeating[0].When != "Tuesdays, 5:00 PM" || poster.Repeating[0].PictureAddress == "" {
 		t.Fatalf("poster's weekly events = %+v, want board games on Tuesdays at 5:00 PM", poster.Repeating)
 	}
 	if on := entriesOn(poster, "2027-01-12"); len(on) != 0 {
@@ -187,5 +225,62 @@ func TestTheServerFilterGoesBackOnlyToThisSite(t *testing.T) {
 		if got := homeFilterReturnPath(next); got != want {
 			t.Errorf("next %q goes to %q, want %q", next, got, want)
 		}
+	}
+}
+
+// TestABusyDayLeavesItsPicturesOut: up to two events a day show their
+// pictures in the grid, and a busier day shows its chips alone.
+func TestABusyDayLeavesItsPicturesOut(t *testing.T) {
+	pacific := mustZone(t, "America/Los_Angeles")
+	at := func(day, hour int) int64 { return time.Date(2027, 2, day, hour, 0, 0, 0, pacific).Unix() }
+	events := []Event{
+		{ID: 1, Name: "a", Status: StatusOpen, StartsAt: at(3, 10)},
+		{ID: 2, Name: "b", Status: StatusOpen, StartsAt: at(3, 12)},
+		{ID: 3, Name: "c", Status: StatusOpen, StartsAt: at(4, 10)},
+		{ID: 4, Name: "d", Status: StatusOpen, StartsAt: at(4, 12)},
+		{ID: 5, Name: "e", Status: StatusOpen, StartsAt: at(4, 14)},
+	}
+	view := buildCalendarView(events, nil, calendarPictures{}, time.Date(2027, 2, 1, 0, 0, 0, 0, pacific), 1, pacific,
+		"America/Los_Angeles", time.Date(2027, 2, 1, 9, 0, 0, 0, pacific), false)
+	for _, week := range view.Months[0].Weeks {
+		for _, day := range week {
+			want := day.Date != "2027-02-04"
+			if day.InMonth && day.Roomy != want {
+				t.Errorf("%s with %d entries roomy = %v, want %v", day.Date, len(day.Entries), day.Roomy, want)
+			}
+		}
+	}
+}
+
+// TestTheCalendarShowsEventPictures on the page and the poster, and not for
+// an event whose pictures are switched off.
+func TestTheCalendarShowsEventPictures(t *testing.T) {
+	_, store, _, mux, _ := webTestServer(t)
+	recordBotGuild(t, store, "g1", "One", "")
+	ev := publishedEvent(t, store, 5, "ann")
+	paintTestPicture(t, mux, store, ev, "ann")
+	member, _ := store.CreateWebSession("ann", "Ann", "", map[string]uint64{"g1": 0})
+	month := time.Unix(ev.StartsAt, 0).UTC().Format("2006-01")
+
+	page := getPage(t, mux, member.Token, "/calendar?month="+month).Body.String()
+	if !strings.Contains(page, fmt.Sprintf("/events/%d/picture.webp?v=", ev.ID)) {
+		t.Error("the calendar page does not show the event's picture")
+	}
+	poster := getPage(t, mux, "", "/api/guilds/g1/calendar-poster?from="+month).Body.String()
+	machinePath := fmt.Sprintf("/api/events/%d/picture.webp", ev.ID)
+	if !strings.Contains(poster, machinePath+"?v=") {
+		t.Error("the poster does not load the event's picture from the loopback route")
+	}
+	rec := getPage(t, mux, "", machinePath)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/webp" {
+		t.Errorf("the loopback picture = %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+
+	store.db.Exec(`UPDATE events SET pictures_disabled = 1 WHERE id = ?`, ev.ID)
+	if rec := getPage(t, mux, "", machinePath); rec.Code != http.StatusNotFound {
+		t.Errorf("the loopback picture of an event with pictures off = %d, want 404", rec.Code)
+	}
+	if page := getPage(t, mux, member.Token, "/calendar?month="+month).Body.String(); strings.Contains(page, "picture.webp") {
+		t.Error("the calendar shows a picture the organizer switched off")
 	}
 }

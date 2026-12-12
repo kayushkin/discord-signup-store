@@ -1,6 +1,9 @@
-{{/* One event's date on the calendar, as a chip that opens the event. */}}
+{{/* One event's date on the calendar, as a chip that opens the event, with
+     its picture of who is going on top when it has one. The grid shows the
+     picture only in a day with room for it (.roomy); the narrow list always. */}}
 {{define "calendarentry"}}<a class="cal-ev ink-{{.Ink}}{{if eq .MyState "attending"}} going{{else if eq .MyState "waitlisted"}} waiting{{else if eq .MyState "maybe"}} maybe{{end}}{{if .LaterDate}} later{{end}}{{if eq .Status "cancelled"}} cancelled{{else if eq .Status "completed"}} completed{{end}}" href="/events/{{.EventID}}"
   title="{{.Name}}{{if .Location}} · {{.Location}}{{end}}{{if .Repeats}} · repeats {{.Repeats}}{{end}}{{if .LaterDate}} · a later date: signups open once the date before it ends{{else if eq .Status "cancelled"}} · canceled{{else if .Going}} · {{.Going}}{{if .Capacity}}/{{.Capacity}}{{end}} going{{if .Waiting}}, {{.Waiting}} waiting{{end}}{{end}}">
+  {{if .PictureAddress}}<img class="cal-pic" src="{{.PictureAddress}}" alt="" width="1200" height="400" loading="lazy">{{end}}
   <span class="cal-clock">{{.Clock}}{{if .Repeats}} · 🔁{{end}}</span>
   <span class="cal-name">{{.Name}}</span>
 </a>{{end}}
@@ -14,7 +17,7 @@
   <div class="cal-grid">
     <div class="cal-weekdays" aria-hidden="true">{{range $view.Weekdays}}<span>{{.}}</span>{{end}}</div>
     {{range .Weeks}}<div class="cal-week">{{range .}}
-      <div class="cal-day{{if not .InMonth}} out{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}">
+      <div class="cal-day{{if not .InMonth}} out{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .Roomy}} roomy{{end}}">
         <span class="cal-num"{{if .Today}} title="Today"{{end}}>{{.Day}}</span>
         {{range .Entries}}{{template "calendarentry" .}}{{end}}
       </div>{{end}}

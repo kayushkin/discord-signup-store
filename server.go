@@ -194,6 +194,7 @@ func (s *Server) RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/presence-changes", s.handleListPresenceChanges)
 	mux.HandleFunc("GET /api/guilds/{guildID}/presence", s.handleGuildPresence)
 	mux.HandleFunc("GET /api/guilds/{guildID}/calendar-poster", s.handleCalendarPoster)
+	mux.HandleFunc("GET /api/events/{id}/picture.webp", s.handleEventPictureForMachines)
 	mux.HandleFunc("GET /api/guilds", s.handleListGuilds)
 	mux.HandleFunc("GET /api/guilds/{guildID}/members/search", s.handleSearchGuildMembers)
 	mux.HandleFunc("GET /api/readable-names", s.handleListReadableNames)
